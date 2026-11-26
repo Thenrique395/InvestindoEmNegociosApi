@@ -33,7 +33,7 @@ Rotas de market data, status e policies permanecem iguais (`feature.investments.
 
 ## Configuração
 
-Configuração versionada: provider `daily`, coleta habilitada, instrumentos manuais vazios. O módulo continua congelado conforme a configuração anterior. B3 e cripto começam desligadas separadamente: B3 exige resolver acesso/regras de uso no produto; dados da bolsa cripto também dependem das condições de utilização dessa fonte. Não houve ativação em produção.
+Configuração versionada: provider `daily`, coleta habilitada, instrumentos manuais vazios. O módulo continua congelado conforme a configuração anterior. B3 e cripto começam desligadas separadamente: B3 exige acompanhar a estabilidade do acesso e as regras de uso no produto; dados da bolsa cripto também dependem das condições de utilização dessa fonte. Não houve ativação em produção.
 
 Exemplo de mapeamentos (identificadores para demonstrar configuração, não recomendações de investimento):
 
@@ -94,6 +94,34 @@ Acesso público não confirma direito irrestrito de redistribuição. Manter atr
 - PostgreSQL 16 descartável: cadeia de migrations aplicada duas vezes, upserts concorrentes e precisão de cota da CVM.
 - Testes determinísticos: layout/fator/mercado B3; CNPJ/subclasse CVM; título/vencimento/PU Tesouro; exclusão de vela cripto aberta e validação de moeda; interrupção pelo módulo; falha parcial; enriquecimento sem mistura de moedas.
 - Testes externos explícitos: CVM, Tesouro e BTCBRL passaram usando os importadores .NET reais. Rodar com `IEN_TEST_MARKET_LIVE=1 dotnet test --filter FullyQualifiedName~DailyMarketDataLiveTests`. A suíte normal os ignora para não depender da rede.
-- B3: download diário retornou HTTP 403 neste ambiente; parser testado, coleta externa **não homologada**.
+- B3: a primeira tentativa retornou HTTP 403. Na revalidação completa do robô em 2026-11-26, o download respondeu HTTP 200 e importou duas cotações reais de PETR4, com data mais recente em 2026-11-25. Acesso externo confirmado nessa execução; a oscilação anterior continua sendo um risco operacional.
 - Web: typecheck, handoff, testes unitários, build de produção e audits; Playwright com resposta interceptada validou data/fonte e ausência de overflow em 1440, 1024 e 390 px. Evidências em `InvestindoEmNegociosWeb/docs/capturas-visuais/cotacoes-diarias-*.png`. Essa interceptação valida a UI, não acesso real à B3.
 - Não houve implantação nem alteração de parâmetros de ambientes reais.
+
+
+## Execução completa do robô com fontes reais — 2026-11-26
+
+Novo teste reproduzível em `InvestindoEmNegocio.Tests/DailyMarketRobotLiveTests.cs`. Usa as inscrições reais de dependências da API, `IRobotRunner`, `RoboCotacoesDiarias`, importadores HTTP reais, PostgreSQL 16 descartável, migrations, serviços de consulta e enriquecimento de posições. O módulo é habilitado somente na configuração isolada do teste. Apenas este robô é instanciado; nenhum outro robô de billing/IA ou serviço hospedado é iniciado.
+
+| Fonte / instrumento de amostra | Linhas reais gravadas | Última data de referência |
+|---|---:|---|
+| CVM / CNPJ 00.017.024/0001-53 | 36 | 2026-11-24 |
+| Tesouro / Selic com vencimento 2027-03-01 | 40 | 2026-11-25 |
+| Binance / BTCBRL | 59 | 2026-11-25 |
+| B3 / PETR4 (execução separada) | 2 | 2026-11-25 |
+
+- Primeira execução CVM/Tesouro/BTCBRL: sucesso, 135 linhas gravadas, cerca de 77 segundos.
+- Leitura por `IMarketDataService` e enriquecimento: os três instrumentos retornaram o preço do último registro, a fonte e a data corretos; histórico conferido com o banco.
+- Segunda execução das mesmas três fontes: sucesso, **0 alterações**, **135 linhas**, nenhuma chave duplicada; dois registros de sucesso no monitor.
+- Execução B3: sucesso, duas linhas reais de PETR4 importadas. A fixture de preço anterior presente nesse cenário serve apenas à verificação de retenção em caso de indisponibilidade; não entra na contagem de preços reais. O ramo de indisponibilidade não foi acionado nessa revalidação.
+- Resultado: dois testes externos completos aprovados em aproximadamente 2 min 45 s. Regressão backend com PostgreSQL descartável: 726 aprovados e cinco testes externos ignorados na suíte normal.
+
+Para reproduzir, configurar `IEN_TEST_POSTGRES` para PostgreSQL **descartável** e executar na API:
+
+```sh
+IEN_TEST_MARKET_LIVE=1 dotnet test InvestindoEmNegocio.Tests/InvestindoEmNegocio.Tests.csproj --filter FullyQualifiedName~DailyMarketRobotLiveTests --logger 'console;verbosity=detailed'
+```
+
+Os testes criam e removem schemas próprios e imprimem quantidades, preços e datas nos resultados. O cenário B3 é diagnóstico: em caso de falha externa, exige log de falha no monitor e retenção do preço de fixture; seu resultado detalhado distingue acesso bem-sucedido de indisponibilidade. Aprovação desse cenário isoladamente não significa que o acesso externo funcionou: conferir `B3 ACCESS: success=true` no relatório.
+
+O executor e a coleta foram validados. Não houve espera pelo horário diário do `RobotsHostedService`, deploy ou habilitação de módulo em ambiente real. Essa validação não comprova cobertura de outros instrumentos nem permissão comercial de redistribuição dos dados.
