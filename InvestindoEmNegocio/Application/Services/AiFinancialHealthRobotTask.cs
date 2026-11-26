@@ -4,6 +4,7 @@ using InvestindoEmNegocio.Domain.Entities;
 using InvestindoEmNegocio.Domain.Enums;
 using InvestindoEmNegocio.Domain.Repositories;
 using InvestindoEmNegocio.Domain.Security;
+using Microsoft.Extensions.Options;
 
 namespace InvestindoEmNegocio.Application.Services;
 
@@ -16,12 +17,19 @@ public sealed class AiFinancialHealthRobotTask(
     IUserRepository userRepository,
     IUserProfileRepository userProfileRepository,
     IUserNotificationRepository userNotificationRepository,
-    IAiFinancialHealthService aiFinancialHealthService) : IRobotTask
+    IAiFinancialHealthService aiFinancialHealthService,
+    IOptionsMonitor<ModulesOptions> modules) : IRobotTask
 {
     public string Name => "RoboSaudeFinanceiraIA";
 
     public async Task<RobotTaskExecutionResult> RunAsync(CancellationToken cancellationToken = default)
     {
+        // Com o módulo Assistente desligado (DEC-1), não chama a IA nem notifica: seria custo e
+        // envio de dados para fora sem ninguém ver o resultado, e a notificação apontaria para uma
+        // tela escondida.
+        if (modules.CurrentValue.IsDisabled(AppModules.Assistant))
+            return new RobotTaskExecutionResult(0, ZeroItemsReasonCode: "MODULE_DISABLED");
+
         var users = await userRepository.ListAsync(cancellationToken);
         var eligibleUsers = users
             .Where(u => u.IsActive && AppFeatureMatrix.HasRoleFeature(u.Role, AppFeatureKeys.FinancialAssistantAccess))

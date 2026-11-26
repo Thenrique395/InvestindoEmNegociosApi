@@ -1,3 +1,5 @@
+using InvestindoEmNegocio.Domain.Security;
+using Microsoft.Extensions.Options;
 using FluentAssertions;
 using InvestindoEmNegocio.Application.DTOs;
 using InvestindoEmNegocio.Application.Interfaces;
@@ -18,6 +20,31 @@ public class AiFinancialHealthRobotTaskTests
             new AiHealthAreaVerdict("patrimonio", "ok", "explicação")
         ], GeneratedByAi: true);
 
+    private static IOptionsMonitor<ModulesOptions> ModulosLigados(params string[] desligados)
+    {
+        var monitor = new Mock<IOptionsMonitor<ModulesOptions>>();
+        monitor.Setup(x => x.CurrentValue).Returns(new ModulesOptions { Disabled = desligados });
+        return monitor.Object;
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_Not_Call_AI_When_Assistant_Module_Is_Disabled()
+    {
+        // DEC-1: com o Assistente desligado, nenhuma chamada à IA nem notificação.
+        var user = new User("Pago", "pago@teste.com", "hash");
+        user.SetRole(UserRole.Intermediate);
+        var usersRepo = new Mock<IUserRepository>();
+        usersRepo.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([user]);
+        var healthService = new Mock<IAiFinancialHealthService>(MockBehavior.Strict);
+        var sut = new AiFinancialHealthRobotTask(usersRepo.Object, Mock.Of<IUserProfileRepository>(), Mock.Of<IUserNotificationRepository>(),
+            healthService.Object, ModulosLigados(AppModules.Assistant));
+
+        var result = await sut.RunAsync();
+
+        result.ZeroItemsReasonCode.Should().Be("MODULE_DISABLED");
+        healthService.VerifyNoOtherCalls();
+    }
+
     private static AiFinancialHealthRobotTask CreateSut(
         IEnumerable<User> users,
         Mock<IUserProfileRepository> profileRepo,
@@ -26,7 +53,7 @@ public class AiFinancialHealthRobotTaskTests
     {
         var usersRepo = new Mock<IUserRepository>();
         usersRepo.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync(users.ToList());
-        return new AiFinancialHealthRobotTask(usersRepo.Object, profileRepo.Object, notifRepo.Object, healthService.Object);
+        return new AiFinancialHealthRobotTask(usersRepo.Object, profileRepo.Object, notifRepo.Object, healthService.Object, ModulosLigados());
     }
 
     [Fact]
@@ -114,7 +141,7 @@ public class AiFinancialHealthRobotTaskTests
         var notifRepo = new Mock<IUserNotificationRepository>();
         var healthService = new Mock<IAiFinancialHealthService>();
 
-        var sut = new AiFinancialHealthRobotTask(usersRepo.Object, profileRepo.Object, notifRepo.Object, healthService.Object);
+        var sut = new AiFinancialHealthRobotTask(usersRepo.Object, profileRepo.Object, notifRepo.Object, healthService.Object, ModulosLigados());
 
         var result = await sut.RunAsync();
 

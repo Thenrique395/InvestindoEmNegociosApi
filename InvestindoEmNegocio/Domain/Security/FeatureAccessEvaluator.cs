@@ -17,6 +17,10 @@ public static class FeatureAccessEvaluator
         if (role is null)
             return false;
 
+        // Módulo desligado vale para todos, inclusive Admin: o dono vê o mesmo que o usuário.
+        if (user.FindAll(AppModules.DisabledFeatureClaimType).Any(c => string.Equals(c.Value, featureKey, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
         if (role == UserRole.Admin)
             return true;
 

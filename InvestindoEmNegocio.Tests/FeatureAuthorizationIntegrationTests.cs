@@ -128,7 +128,6 @@ public class FeatureAuthorizationIntegrationTests
             builder.Services.AddSingleton<IInvestmentMarketEnrichmentService>(sp => sp.GetRequiredService<IInvestmentsService>());
             builder.Services.AddSingleton(Mock.Of<IInvestmentsApplicationService>());
             builder.Services.AddSingleton(Mock.Of<IInvestmentBenchmarksService>());
-            builder.Services.AddSingleton(Mock.Of<IB3SyncService>());
             builder.Services.AddSingleton(Mock.Of<IOfxImportService>());
             builder.Services.AddSingleton(Mock.Of<ICsvImportService>());
 
