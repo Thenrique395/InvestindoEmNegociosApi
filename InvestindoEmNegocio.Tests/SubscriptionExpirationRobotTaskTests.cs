@@ -20,14 +20,11 @@ public class SubscriptionExpirationRobotTaskTests
         IPaymentProvider? paymentProvider = null,
         IBillingSubscriptionSyncService? billingSubscriptionSyncService = null)
     {
-        var resolverMock = new Mock<IPaymentProviderResolver>();
-        resolverMock.Setup(x => x.Resolve(It.IsAny<string>())).Returns(paymentProvider ?? Mock.Of<IPaymentProvider>());
-
         return new(
             new UserRepository(dbContext),
             new UserSubscriptionRepository(dbContext),
             notificationService ?? Mock.Of<IBillingNotificationService>(),
-            resolverMock.Object,
+            paymentProvider ?? Mock.Of<IPaymentProvider>(),
             billingSubscriptionSyncService ?? Mock.Of<IBillingSubscriptionSyncService>(),
             Mock.Of<ILogger<SubscriptionExpirationRobotTask>>());
     }
@@ -234,7 +231,7 @@ public class SubscriptionExpirationRobotTaskTests
     }
 
     [Fact]
-    public async Task RunAsync_Should_Sync_Instead_Of_Downgrade_When_Stripe_Shows_Active()
+    public async Task RunAsync_Should_Sync_Instead_Of_Downgrade_When_Provider_Shows_Active()
     {
         await using var dbContext = CreateDbContext();
 
@@ -273,7 +270,7 @@ public class SubscriptionExpirationRobotTaskTests
     }
 
     [Fact]
-    public async Task RunAsync_Should_Sync_Instead_Of_Cancel_When_AutoRenew_Disabled_But_Stripe_Shows_Active()
+    public async Task RunAsync_Should_Sync_Instead_Of_Cancel_When_AutoRenew_Disabled_But_Provider_Shows_Active()
     {
         await using var dbContext = CreateDbContext();
 
@@ -286,7 +283,7 @@ public class SubscriptionExpirationRobotTaskTests
             59.90m, "BRL", DateTime.UtcNow.AddMonths(-1), renewsAt);
         subscription.Activate("advanced", UserRole.Advanced, SubscriptionBillingCycle.Monthly, 59.90m, "BRL",
             DateTime.UtcNow.AddMonths(-1), renewsAt, "cus_test", "sub_test_resumed", null);
-        // usuário cancelou a renovação no app, mas depois retomou direto no Stripe — webhook de retomada perdido
+        // usuário cancelou a renovação no app, mas depois retomou direto no gateway — webhook de retomada perdido
         subscription.ScheduleCancellation(DateTime.UtcNow.AddDays(-5));
 
         await dbContext.Users.AddAsync(user);
@@ -313,11 +310,11 @@ public class SubscriptionExpirationRobotTaskTests
     }
 
     [Fact]
-    public async Task RunAsync_Should_Downgrade_When_Stripe_Still_Shows_PastDue()
+    public async Task RunAsync_Should_Downgrade_When_Provider_Still_Shows_PastDue()
     {
         await using var dbContext = CreateDbContext();
 
-        var user = new User("PastDue", "pastdue-stripe@teste.com", "hash");
+        var user = new User("PastDue", "pastdue-gateway@teste.com", "hash");
         user.SetRole(UserRole.Advanced);
 
         var renewsAt = DateTime.UtcNow.AddDays(-8);
@@ -350,11 +347,11 @@ public class SubscriptionExpirationRobotTaskTests
     }
 
     [Fact]
-    public async Task RunAsync_Should_Downgrade_With_Graceful_Degradation_When_Stripe_Check_Fails()
+    public async Task RunAsync_Should_Downgrade_With_Graceful_Degradation_When_Provider_Check_Fails()
     {
         await using var dbContext = CreateDbContext();
 
-        var user = new User("PastDue", "pastdue-stripe-error@teste.com", "hash");
+        var user = new User("PastDue", "pastdue-gateway-error@teste.com", "hash");
         user.SetRole(UserRole.Advanced);
 
         var renewsAt = DateTime.UtcNow.AddDays(-8);
@@ -372,11 +369,11 @@ public class SubscriptionExpirationRobotTaskTests
         var providerMock = new Mock<IPaymentProvider>();
         providerMock
             .Setup(x => x.GetSubscriptionAsync("sub_test_error", It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Exception("Stripe unavailable"));
+            .ThrowsAsync(new Exception("Gateway unavailable"));
 
         var result = await CreateSut(dbContext, paymentProvider: providerMock.Object).RunAsync();
 
-        // Degradação graciosa: downgrade prossegue mesmo com Stripe indisponível
+        // Degradação graciosa: downgrade prossegue mesmo com o gateway indisponível
         result.ItemsGenerated.Should().Be(1);
         var updated = await dbContext.UserSubscriptions.SingleAsync(x => x.UserId == user.Id);
         updated.Status.Should().Be(UserSubscriptionStatus.Expired);

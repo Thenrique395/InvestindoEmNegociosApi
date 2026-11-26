@@ -2,8 +2,7 @@ namespace InvestindoEmNegocio.Application.Interfaces;
 
 /// <summary>
 /// Estado de uma assinatura no gateway de pagamento, em vocabulário genérico — usado para
-/// reconciliação (webhook e robô) sem vazar o tipo do SDK de um gateway específico (Stripe,
-/// Mercado Pago, etc.) para a camada de Application.
+/// reconciliação (webhook e robô) sem vazar o tipo do gateway para a camada de Application.
 /// </summary>
 public sealed record ProviderSubscriptionSnapshot(
     string ExternalId,
@@ -15,10 +14,8 @@ public sealed record ProviderSubscriptionSnapshot(
     IReadOnlyDictionary<string, string>? Metadata);
 
 /// <summary>
-/// Abstração de gateway de pagamento, agnóstica de provedor. Hoje só expõe o que a
-/// reconciliação de assinatura (webhook + robô de expiração) precisa; outras operações
-/// (checkout, portal, reembolso, fatura) seguem específicas de cada gateway
-/// (<see cref="IStripeBillingGateway"/>) até existir um segundo provedor real implementado.
+/// Leitura do estado de uma assinatura no gateway, para a reconciliação (webhook e robô de
+/// expiração). Implementada pelo Mercado Pago, único gateway desde 2026-11-23 (DEC-2).
 /// </summary>
 public interface IPaymentProvider
 {

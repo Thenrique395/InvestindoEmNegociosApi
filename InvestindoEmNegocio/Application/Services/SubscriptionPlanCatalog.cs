@@ -12,7 +12,10 @@ internal sealed record SubscriptionPlanDefinition(
     decimal YearlyPrice,
     bool Recommended,
     IReadOnlyList<string> Features,
-    IReadOnlyDictionary<string, string> Limits);
+    IReadOnlyDictionary<string, string> Limits,
+    // DEC-4 (2026-11-23): só dois planos são vendidos (Grátis = basic, Pago = intermediate).
+    // O advanced continua existindo para quem já o tem, mas não aparece no catálogo nem no checkout.
+    bool Sellable = true);
 
 internal static class SubscriptionPlanCatalog
 {
@@ -27,16 +30,16 @@ internal static class SubscriptionPlanCatalog
             0m,
             false,
             [
-                "Dashboard essencial, despesas, receitas, metas simples e categorias padrão",
-                "Centro de privacidade e exportação de dados",
-                "Conta principal automática para leitura básica"
+                "Dashboard, calendário, despesas, receitas (únicas, parceladas e recorrentes) e metas simples",
+                "Cadastro de cartões e leitura de contas e categorias",
+                "Centro de privacidade e exportação de dados"
             ],
             new Dictionary<string, string>
             {
-                ["contas"] = "1 conta principal sem gestão avançada",
-                ["cartoes"] = "não incluído",
+                ["contas"] = "leitura da conta principal, sem gestão",
+                ["cartoes"] = "cadastro e leitura, sem fatura por competência",
                 ["importacao-fatura"] = "não incluída",
-                ["investimentos"] = "não incluído"
+                ["relatorios"] = "não incluídos"
             }),
         new(
             "intermediate",
@@ -48,17 +51,18 @@ internal static class SubscriptionPlanCatalog
             true,
             [
                 "Tudo do Basic",
-                "Contas e cartões gerenciáveis",
-                "Calendário financeiro",
-                "Categorias personalizadas",
-                "Importação OFX/CSV/fatura e workflows avançados"
+                "Gestão de contas com saldo consolidado",
+                "Fatura do cartão por competência e antecipação de parcelas",
+                "Categorias personalizadas e visões avançadas do calendário",
+                "Importação OFX, CSV e PDF de fatura",
+                "Relatórios mensais"
             ],
             new Dictionary<string, string>
             {
-                ["contas"] = "até 5 contas",
-                ["cartoes"] = "até 8 cartões",
+                ["contas"] = "gestão completa",
+                ["cartoes"] = "com fatura por competência",
                 ["importacao-fatura"] = "incluída",
-                ["investimentos"] = "não incluído"
+                ["relatorios"] = "incluídos"
             }),
         new(
             "advanced",
@@ -80,7 +84,8 @@ internal static class SubscriptionPlanCatalog
                 ["cartoes"] = "ilimitados",
                 ["importacao-fatura"] = "incluída",
                 ["investimentos"] = "incluído"
-            })
+            },
+            Sellable: false)
     ];
 
     public static SubscriptionPlanDefinition GetByCodeOrThrow(string code)

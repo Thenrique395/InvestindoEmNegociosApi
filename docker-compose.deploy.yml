@@ -32,11 +32,9 @@ services:
       Smtp__Password: ${SMTP_PASS:-}
       Smtp__FromEmail: ${SMTP_FROM_EMAIL:-}
       Smtp__FromName: ${SMTP_FROM_NAME:-Investindo em Negócios}
-      Stripe__SecretKey: ${STRIPE_SECRET_KEY:-}
-      Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:-}
-      Stripe__PublishableKey: ${STRIPE_PUBLISHABLE_KEY:-}
-      Stripe__FrontendBaseUrl: ${STRIPE_FRONTEND_BASE_URL:-http://localhost:4200}
-      Stripe__PaymentMethodTypes: ${STRIPE_PAYMENT_METHOD_TYPES:-card}
+      MercadoPago__AccessToken: ${MERCADOPAGO_ACCESS_TOKEN:-}
+      MercadoPago__WebhookSecret: ${MERCADOPAGO_WEBHOOK_SECRET:-}
+      MercadoPago__FrontendBaseUrl: ${MERCADOPAGO_FRONTEND_BASE_URL:-http://localhost:4200}
       # App aplica as EF Migrations pendentes no boot (fonte única do schema; substituiu o
       # antigo passo de schema.sql no CI). Idempotente — só aplica o que falta.
       Database__ApplySchemaOnStartup: "true"

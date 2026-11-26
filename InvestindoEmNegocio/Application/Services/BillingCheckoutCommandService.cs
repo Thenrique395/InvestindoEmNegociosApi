@@ -6,7 +6,6 @@ using InvestindoEmNegocio.Domain.Enums;
 using InvestindoEmNegocio.Domain.Repositories;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace InvestindoEmNegocio.Application.Services;
 
@@ -14,9 +13,7 @@ public sealed class BillingCheckoutCommandService(
     IUserRepository userRepository,
     IUserSubscriptionRepository userSubscriptionRepository,
     IBillingCheckoutRepository billingCheckoutRepository,
-    IStripeBillingGateway stripeBillingGateway,
     IMercadoPagoBillingGateway mercadoPagoBillingGateway,
-    IOptions<BillingOptions> billingOptions,
     IBillingNotificationService billingNotificationService,
     ILogger<BillingCheckoutCommandService> logger) : IBillingCheckoutCommandService
 {
@@ -30,21 +27,20 @@ public sealed class BillingCheckoutCommandService(
         if (!Enum.TryParse<SubscriptionBillingCycle>(request.BillingCycle, true, out var cycle))
             throw new AppProblemException("Ciclo de cobrança inválido", "Use Monthly ou Yearly.", StatusCodes.Status400BadRequest);
 
+        if (!plan.Sellable)
+            throw new AppProblemException("Plano indisponível", "Este plano não está mais à venda.", StatusCodes.Status400BadRequest);
+
         if (plan.Code == "basic")
             throw new AppProblemException("Plano gratuito", "O plano Essential não exige checkout de pagamento.", StatusCodes.Status400BadRequest);
 
         var now = DateTime.UtcNow;
         var amount = cycle == SubscriptionBillingCycle.Yearly ? plan.YearlyPrice : plan.MonthlyPrice;
         var checkout = new BillingCheckout(userId, plan.Code, plan.Role, cycle, amount, "BRL");
-        var provider = billingOptions.Value.PrimaryProvider;
-        checkout.SetProvider(provider);
+        checkout.SetProvider(BillingOptions.Provider);
         await billingCheckoutRepository.AddAsync(checkout, cancellationToken);
         await billingCheckoutRepository.SaveChangesAsync(cancellationToken);
 
-        if (provider == "mercado_pago")
-            await StartMercadoPagoCheckoutAsync(user, checkout, plan.Name, cycle, amount, now, cancellationToken);
-        else
-            await StartStripeCheckoutAsync(user, checkout, plan.Name, plan.Description, now, cancellationToken);
+        await StartMercadoPagoCheckoutAsync(user, checkout, plan.Name, cycle, amount, now, cancellationToken);
 
         await billingCheckoutRepository.SaveChangesAsync(cancellationToken);
 
@@ -63,22 +59,6 @@ public sealed class BillingCheckoutCommandService(
             checkout.Amount,
             checkout.Currency,
             checkout.ExpiresAt);
-    }
-
-    private async Task StartStripeCheckoutAsync(User user, BillingCheckout checkout, string planName, string planDescription, DateTime now, CancellationToken cancellationToken)
-    {
-        var existingSubscription = await userSubscriptionRepository.GetByUserIdAsync(checkout.UserId, cancellationToken);
-
-        var session = await stripeBillingGateway.CreateCheckoutSessionAsync(
-            user,
-            checkout,
-            planName,
-            planDescription,
-            existingSubscription?.ExternalCustomerId,
-            cancellationToken);
-
-        checkout.Start(session.Id, session.Url ?? string.Empty, session.ExpiresAt, session.PaymentStatus, now);
-        checkout.AttachProviderObjects(session.CustomerId, session.SubscriptionId, session.PaymentIntentId, now);
     }
 
     private async Task StartMercadoPagoCheckoutAsync(User user, BillingCheckout checkout, string planName, SubscriptionBillingCycle cycle, decimal amount, DateTime now, CancellationToken cancellationToken)

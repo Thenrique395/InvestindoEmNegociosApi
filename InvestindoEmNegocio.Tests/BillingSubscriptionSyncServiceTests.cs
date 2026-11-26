@@ -9,7 +9,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Moq;
-using Stripe;
 
 namespace InvestindoEmNegocio.Tests;
 
@@ -44,7 +43,7 @@ public class BillingSubscriptionSyncServiceTests
 
         var subscription = new ProviderSubscriptionSnapshot("sub_test", "cus_test", "active", null, null, null, null);
 
-        await sut.SyncAsync(subscription, EventTypes.CustomerSubscriptionUpdated, knownCheckout: checkout);
+        await sut.SyncAsync(subscription, "mercadopago.subscription_preapproval.updated", knownCheckout: checkout);
 
         var storedUser = await dbContext.Users.SingleAsync();
         var storedSubscription = await dbContext.UserSubscriptions.SingleAsync();
@@ -93,7 +92,7 @@ public class BillingSubscriptionSyncServiceTests
         var sut = CreateSut(dbContext);
         var subscriptionSnapshot = new ProviderSubscriptionSnapshot("sub_concurrency", "cus_test", "active", null, null, null, null);
 
-        await sut.Invoking(x => x.SyncAsync(subscriptionSnapshot, EventTypes.CustomerSubscriptionUpdated))
+        await sut.Invoking(x => x.SyncAsync(subscriptionSnapshot, "mercadopago.subscription_preapproval.updated"))
             .Should().ThrowAsync<DbUpdateConcurrencyException>();
     }
 
@@ -116,7 +115,7 @@ public class BillingSubscriptionSyncServiceTests
 
         var subscription = new ProviderSubscriptionSnapshot("sub_test", "cus_test", "past_due", null, null, null, null);
 
-        await sut.SyncAsync(subscription, EventTypes.CustomerSubscriptionUpdated, knownCheckout: checkout);
+        await sut.SyncAsync(subscription, "mercadopago.subscription_preapproval.updated", knownCheckout: checkout);
 
         var storedUser = await dbContext.Users.SingleAsync();
         var storedSubscription = await dbContext.UserSubscriptions.SingleAsync();
@@ -148,7 +147,7 @@ public class BillingSubscriptionSyncServiceTests
 
         var subscription = new ProviderSubscriptionSnapshot("sub_test", "cus_test", "canceled", null, null, null, null);
 
-        await sut.SyncAsync(subscription, EventTypes.CustomerSubscriptionDeleted, knownCheckout: checkout);
+        await sut.SyncAsync(subscription, "mercadopago.subscription_preapproval.cancelled", knownCheckout: checkout);
 
         var storedUser = await dbContext.Users.SingleAsync();
         var storedSubscription = await dbContext.UserSubscriptions.SingleAsync();
@@ -187,7 +186,7 @@ public class BillingSubscriptionSyncServiceTests
 
         var subscription = new ProviderSubscriptionSnapshot("sub_test", "cus_test", "active", null, null, null, null);
 
-        await sut.SyncAsync(subscription, EventTypes.CustomerSubscriptionUpdated, knownCheckout: checkout);
+        await sut.SyncAsync(subscription, "mercadopago.subscription_preapproval.updated", knownCheckout: checkout);
 
         var storedSubscription = await dbContext.UserSubscriptions.SingleAsync();
         storedSubscription.Status.Should().Be(UserSubscriptionStatus.Active);
@@ -228,7 +227,7 @@ public class BillingSubscriptionSyncServiceTests
 
         var subscription = new ProviderSubscriptionSnapshot("sub_test", "cus_test", "active", null, null, null, null);
 
-        await sut.SyncAsync(subscription, EventTypes.CustomerSubscriptionUpdated, knownCheckout: checkout);
+        await sut.SyncAsync(subscription, "mercadopago.subscription_preapproval.updated", knownCheckout: checkout);
 
         var storedSubscription = await dbContext.UserSubscriptions.SingleAsync();
         storedSubscription.Status.Should().Be(UserSubscriptionStatus.Active);

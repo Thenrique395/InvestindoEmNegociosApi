@@ -8,31 +8,13 @@ namespace InvestindoEmNegocio.Application.Services;
 
 public sealed class BillingCheckoutQueryService(
     IUserSubscriptionRepository userSubscriptionRepository,
-    IBillingCheckoutRepository billingCheckoutRepository,
-    IStripeBillingGateway stripeBillingGateway,
-    IBillingSubscriptionSyncService billingSubscriptionSyncService) : IBillingCheckoutQueryService
+    IBillingCheckoutRepository billingCheckoutRepository) : IBillingCheckoutQueryService
 {
     public async Task<BillingCheckoutStatusResponse?> GetCheckoutStatusAsync(Guid userId, Guid checkoutId, CancellationToken cancellationToken = default)
     {
         var checkout = await billingCheckoutRepository.GetByIdAsync(checkoutId, cancellationToken);
         if (checkout is null || checkout.UserId != userId)
             return null;
-
-        return await BuildStatusResponseAsync(userId, checkout, cancellationToken);
-    }
-
-    public async Task<BillingCheckoutStatusResponse?> GetCheckoutStatusByProviderSessionAsync(Guid userId, string providerSessionId, CancellationToken cancellationToken = default)
-    {
-        var checkout = await billingCheckoutRepository.GetByProviderCheckoutIdAsync(providerSessionId, cancellationToken);
-        if (checkout is null || checkout.UserId != userId)
-            return null;
-
-        if (!string.IsNullOrWhiteSpace(checkout.ProviderCheckoutId))
-        {
-            var session = await stripeBillingGateway.GetCheckoutSessionAsync(checkout.ProviderCheckoutId, cancellationToken);
-            billingSubscriptionSyncService.ApplySessionStatus(checkout, session, DateTime.UtcNow);
-            await billingCheckoutRepository.SaveChangesAsync(cancellationToken);
-        }
 
         return await BuildStatusResponseAsync(userId, checkout, cancellationToken);
     }

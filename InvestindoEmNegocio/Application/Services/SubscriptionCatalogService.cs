@@ -16,7 +16,9 @@ public sealed class SubscriptionCatalogService(
             ?? throw new AppProblemException("Usuário não encontrado", "Usuário não encontrado.", StatusCodes.Status404NotFound);
         var subscription = await userSubscriptionRepository.GetByUserIdAsync(userId, cancellationToken);
         var current = SubscriptionResponseFactory.BuildCurrent(user, subscription);
+        // Só os planos à venda (DEC-4) — mais o plano atual, se o usuário estiver num que saiu de venda.
         var plans = SubscriptionPlanCatalog.Plans
+            .Where(plan => plan.Sellable || string.Equals(plan.Code, current.PlanCode, StringComparison.OrdinalIgnoreCase))
             .Select(plan => new SubscriptionPlanResponse(
                 plan.Code,
                 plan.Name,

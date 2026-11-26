@@ -7,7 +7,6 @@ using InvestindoEmNegocio.Domain.Repositories;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace InvestindoEmNegocio.Application.Services;
 
@@ -16,12 +15,9 @@ public sealed class SubscriptionManagementService(
     IUserSubscriptionRepository userSubscriptionRepository,
     IBillingCheckoutRepository billingCheckoutRepository,
     IUserSessionService userSessionService,
-    IStripeBillingGateway stripeBillingGateway,
     IMercadoPagoBillingGateway mercadoPagoBillingGateway,
-    IOptions<StripeOptions> stripeOptions,
     ILogger<SubscriptionManagementService> logger) : ISubscriptionManagementService
 {
-    private readonly StripeOptions _stripeOptions = stripeOptions.Value;
     private const string MercadoPagoProvider = "mercado_pago";
 
     public async Task<SubscriptionChangeResponse> ChangeAsync(Guid userId, ChangeSubscriptionRequest request, CancellationToken cancellationToken = default)
@@ -90,13 +86,8 @@ public sealed class SubscriptionManagementService(
         {
             // MP não tem "cancelar no fim do período" nativo — cancela a cobrança recorrente
             // já agora para não continuar debitando o usuário; o acesso local continua até
-            // RenewsAt via ScheduleCancellation, igual ao comportamento do Stripe para o usuário.
+            // RenewsAt via ScheduleCancellation (regra: cancelar mantém o acesso até o fim do ciclo pago).
             await mercadoPagoBillingGateway.CancelAsync(subscription.ExternalSubscriptionId, cancellationToken);
-            subscription.ScheduleCancellation(DateTime.UtcNow);
-        }
-        else if (!string.IsNullOrWhiteSpace(subscription.ExternalSubscriptionId) && !string.IsNullOrWhiteSpace(_stripeOptions.SecretKey))
-        {
-            await stripeBillingGateway.ScheduleCancellationAsync(subscription.ExternalSubscriptionId, cancellationToken);
             subscription.ScheduleCancellation(DateTime.UtcNow);
         }
         else
@@ -110,7 +101,7 @@ public sealed class SubscriptionManagementService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            // A chamada ao gateway (Stripe/MP) já aconteceu e é idempotente — em vez de
+            // A chamada ao gateway já aconteceu e é idempotente — em vez de
             // devolver erro pro usuário por uma corrida rara com um webhook concorrente,
             // descarta os valores em memória, recarrega do banco e reaplica o cancelamento.
             // Não usa GetByUserIdAsync de novo: a entidade já está rastreada neste DbContext,
@@ -159,14 +150,6 @@ public sealed class SubscriptionManagementService(
                     subscription.ExternalSubscriptionId, userId);
             }
         }
-        else if (!string.IsNullOrWhiteSpace(subscription.ExternalSubscriptionId) && !string.IsNullOrWhiteSpace(_stripeOptions.SecretKey))
-        {
-            await stripeBillingGateway.CancelImmediatelyAsync(subscription.ExternalSubscriptionId, cancellationToken);
-
-            var checkout = await billingCheckoutRepository.GetByProviderSubscriptionIdAsync(subscription.ExternalSubscriptionId, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(checkout?.ProviderPaymentIntentId))
-                await stripeBillingGateway.RefundPaymentIntentAsync(checkout.ProviderPaymentIntentId, cancellationToken);
-        }
 
         subscription.MarkRefunded(now);
         user.SetRole(UserRole.Basic);
@@ -191,7 +174,8 @@ public sealed class SubscriptionManagementService(
             throw new AppProblemException("Assinatura ativa", "Você já possui uma assinatura ativa. O período de teste é para contas sem plano.", StatusCodes.Status400BadRequest);
 
         var now = DateTime.UtcNow;
-        var trialPlan = SubscriptionPlanCatalog.GetByCodeOrThrow("advanced");
+        // DEC-4: o teste grátis libera o plano Pago (intermediate), o único vendido além do Grátis.
+        var trialPlan = SubscriptionPlanCatalog.GetByCodeOrThrow("intermediate");
         var trialDays = 7;
 
         if (subscription is null)
@@ -223,17 +207,47 @@ public sealed class SubscriptionManagementService(
         if (string.IsNullOrWhiteSpace(subscription.ExternalSubscriptionId))
             throw new AppProblemException("Retry indisponível", "Assinatura sem vínculo com provedor de pagamento.", StatusCodes.Status400BadRequest);
 
-        if (subscription.Provider == MercadoPagoProvider)
-            throw new AppProblemException("Retry indisponível", "Nova tentativa de cobrança ainda não está disponível para assinaturas Mercado Pago.", StatusCodes.Status501NotImplemented);
+        // O Mercado Pago faz as retentativas automaticamente e não tem equivalente direto ao
+        // "pagar fatura agora" do Stripe. A regra de retry-payment será revista (decisão DEC-2).
+        throw new AppProblemException(
+            "Retry indisponível",
+            "Nova tentativa manual de cobrança ainda não está disponível. O Mercado Pago tenta cobrar novamente de forma automática.",
+            StatusCodes.Status501NotImplemented);
+    }
 
-        if (string.IsNullOrWhiteSpace(_stripeOptions.SecretKey))
-            throw new AppProblemException("Cobrança indisponível", "Stripe não está configurado neste ambiente.", StatusCodes.Status503ServiceUnavailable);
+    public async Task CancelForAccountDeletionAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var subscription = await userSubscriptionRepository.GetByUserIdAsync(userId, cancellationToken);
+        if (subscription is null)
+            return;
 
-        var invoice = await stripeBillingGateway.GetLatestOpenInvoiceAsync(subscription.ExternalSubscriptionId, cancellationToken);
-        if (invoice is null)
-            throw new AppProblemException("Fatura não encontrada", "Não há fatura em aberto para esta assinatura.", StatusCodes.Status404NotFound);
+        var cobravel = subscription.Status is UserSubscriptionStatus.Active
+            or UserSubscriptionStatus.PastDue
+            or UserSubscriptionStatus.PendingActivation;
+        if (!cobravel)
+            return;
 
-        await stripeBillingGateway.PayInvoiceAsync(invoice.Id, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(subscription.ExternalSubscriptionId) && subscription.Provider == MercadoPagoProvider)
+        {
+            try
+            {
+                await mercadoPagoBillingGateway.CancelAsync(subscription.ExternalSubscriptionId, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "CancelForAccountDeletionAsync: falha ao cancelar a assinatura {SubscriptionId} (user {UserId}) — exclusão interrompida.",
+                    subscription.ExternalSubscriptionId, userId);
+                throw new AppProblemException(
+                    "Não foi possível cancelar a assinatura",
+                    "Não conseguimos cancelar sua assinatura no Mercado Pago agora. Sua conta não foi excluída. Tente novamente em alguns minutos.",
+                    StatusCodes.Status503ServiceUnavailable,
+                    code: "subscription_cancel_failed");
+            }
+        }
+
+        // A conta deixa de existir: não há "acesso até o fim do ciclo" a preservar.
+        subscription.CancelNow(DateTime.UtcNow);
+        await userSubscriptionRepository.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<User> GetUserOrThrowAsync(Guid userId, CancellationToken cancellationToken)

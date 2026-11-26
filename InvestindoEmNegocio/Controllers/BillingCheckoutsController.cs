@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/billing")]
 [Route("api/v1/billing")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureBillingManage)]
 public class BillingCheckoutsController(
@@ -30,10 +29,4 @@ public class BillingCheckoutsController(
         return response is null ? NotFound() : Ok(response);
     }
 
-    [HttpGet("checkout-status/by-session/{sessionId}")]
-    public async Task<IActionResult> GetStatusBySession(string sessionId, CancellationToken cancellationToken)
-    {
-        var response = await billingCheckoutQueryService.GetCheckoutStatusByProviderSessionAsync(GetUserId(), sessionId, cancellationToken);
-        return response is null ? NotFound() : Ok(response);
-    }
 }

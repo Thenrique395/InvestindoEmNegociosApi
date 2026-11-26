@@ -48,6 +48,9 @@ services:
       Smtp__Password: ${SMTP_PASS:-}
       Smtp__FromEmail: ${SMTP_FROM_EMAIL:-}
       Smtp__FromName: ${SMTP_FROM_NAME:-Investindo em Negócios}
+      MercadoPago__AccessToken: ${MERCADOPAGO_ACCESS_TOKEN:-}
+      MercadoPago__WebhookSecret: ${MERCADOPAGO_WEBHOOK_SECRET:-}
+      MercadoPago__FrontendBaseUrl: ${MERCADOPAGO_FRONTEND_BASE_URL:-}
       DataProtection__KeysPath: /keys
       ReverseProxy__KnownNetworks__0: ${APP_NETWORK_SUBNET:-172.29.18.0/24}
       AllowedHosts: ${ALLOWED_HOSTS:-*}

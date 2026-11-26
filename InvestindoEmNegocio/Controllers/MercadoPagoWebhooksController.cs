@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/billing/mercadopago/webhook")]
 [Route("api/v1/billing/mercadopago/webhook")]
 public class MercadoPagoWebhooksController(IMercadoPagoBillingWebhookService mercadoPagoBillingWebhookService) : ControllerBase
 {

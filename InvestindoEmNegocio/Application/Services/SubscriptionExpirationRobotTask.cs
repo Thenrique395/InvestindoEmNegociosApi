@@ -10,7 +10,7 @@ public sealed class SubscriptionExpirationRobotTask(
     IUserRepository userRepository,
     IUserSubscriptionRepository userSubscriptionRepository,
     IBillingNotificationService billingNotificationService,
-    IPaymentProviderResolver paymentProviderResolver,
+    IPaymentProvider paymentProvider,
     IBillingSubscriptionSyncService billingSubscriptionSyncService,
     ILogger<SubscriptionExpirationRobotTask> logger) : IRobotTask
 {
@@ -60,7 +60,7 @@ public sealed class SubscriptionExpirationRobotTask(
             if (user is null || user.Role == UserRole.Admin)
                 continue;
 
-            // Verifica Stripe antes de cancelar — webhook de "renovação retomada" pode ter sido perdido
+            // Verifica o gateway antes de cancelar — webhook de "renovação retomada" pode ter sido perdido
             if (await TryReconcileWithProviderAsync(subscription, cancellationToken))
             {
                 processed++;
@@ -81,7 +81,7 @@ public sealed class SubscriptionExpirationRobotTask(
             if (user is null || user.Role == UserRole.Admin)
                 continue;
 
-            // Verifica Stripe antes de downgrade — webhook pode ter sido perdido
+            // Verifica o gateway antes de downgrade — webhook pode ter sido perdido
             if (await TryReconcileWithProviderAsync(subscription, cancellationToken))
             {
                 processed++;
@@ -115,8 +115,7 @@ public sealed class SubscriptionExpirationRobotTask(
 
         try
         {
-            var provider = paymentProviderResolver.Resolve(subscription.Provider);
-            var snapshot = await provider.GetSubscriptionAsync(subscription.ExternalSubscriptionId, cancellationToken);
+            var snapshot = await paymentProvider.GetSubscriptionAsync(subscription.ExternalSubscriptionId, cancellationToken);
             var providerStatus = snapshot.Status?.ToLowerInvariant() ?? string.Empty;
             if (providerStatus is not ("active" or "trialing"))
                 return false;

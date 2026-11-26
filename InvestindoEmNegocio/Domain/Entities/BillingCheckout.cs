@@ -6,7 +6,7 @@ public sealed class BillingCheckout
 {
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid UserId { get; private set; }
-    public string Provider { get; private set; } = "stripe";
+    public string Provider { get; private set; } = "mercado_pago";
     public string PlanCode { get; private set; } = string.Empty;
     public UserRole RoleRequested { get; private set; }
     public SubscriptionBillingCycle BillingCycle { get; private set; }

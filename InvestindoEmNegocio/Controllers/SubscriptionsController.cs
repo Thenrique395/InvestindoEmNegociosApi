@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/subscriptions")]
 [Route("api/v1/subscriptions")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureSubscriptionsManage)]
 public class SubscriptionsController(

@@ -142,6 +142,26 @@ public class MercadoPagoBillingGatewayTests
     }
 
     [Fact]
+    public async Task CreatePreapprovalAsync_BackUrl_Should_Point_To_Success_Page_With_CheckoutId()
+    {
+        // A tela /checkout/sucesso lê checkout_id. Antes a URL de volta mandava
+        // external_reference, que a tela ignorava, e o usuário voltava do pagamento sem status.
+        string? capturedBody = null;
+        var handler = new FakeHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            capturedBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = "p", status = "pending" }) };
+        });
+        var checkoutId = Guid.NewGuid().ToString();
+
+        await CreateSut(handler).CreatePreapprovalAsync("Plano", "user@example.com", checkoutId, 29.9m, "BRL", SubscriptionBillingCycle.Monthly);
+
+        using var json = System.Text.Json.JsonDocument.Parse(capturedBody!);
+        json.RootElement.GetProperty("back_url").GetString().Should().EndWith($"/checkout/sucesso?checkout_id={checkoutId}");
+        json.RootElement.GetProperty("external_reference").GetString().Should().Be(checkoutId);
+    }
+
+    [Fact]
     public async Task CreatePreapprovalAsync_Should_Throw_When_AccessToken_Not_Configured()
     {
         var sut = CreateSut(new FakeHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK))), accessToken: "");

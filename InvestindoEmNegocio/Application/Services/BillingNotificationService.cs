@@ -13,10 +13,10 @@ public sealed class BillingNotificationService(
     IBillingCheckoutRepository billingCheckoutRepository,
     IUserNotificationRepository notificationRepository,
     IEmailSender emailSender,
-    IOptions<StripeOptions> stripeOptions,
+    IOptions<MercadoPagoOptions> mercadoPagoOptions,
     ILogger<BillingNotificationService> logger) : IBillingNotificationService
 {
-    private string FrontendBase => stripeOptions.Value.FrontendBaseUrl.TrimEnd('/');
+    private string FrontendBase => mercadoPagoOptions.Value.FrontendBaseUrl.TrimEnd('/');
 
     public async Task NotifyPendingAsync(User user, BillingCheckout checkout, CancellationToken cancellationToken = default)
     {

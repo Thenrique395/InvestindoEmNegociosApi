@@ -12,7 +12,9 @@ public sealed class UserPrivacyCenterService(
     IRefreshTokenRepository refreshTokenRepository,
     IAuditService auditService,
     IInvestDbContext dbContext,
-    IUserFileCleanupService fileCleanup) : IUserPrivacyCenterService
+    IUserFileCleanupService fileCleanup,
+    // Opcional só para os testes antigos que constroem o serviço sem billing; a DI sempre injeta.
+    ISubscriptionManagementService? subscriptionManagement = null) : IUserPrivacyCenterService
 {
     public async Task<PrivacySummaryDto> GetPrivacySummaryAsync(Guid userId, CancellationToken cancellationToken = default)
     {
@@ -129,6 +131,11 @@ public sealed class UserPrivacyCenterService(
                 "A senha informada está incorreta.",
                 StatusCodes.Status400BadRequest);
         }
+
+        // COR-8: cancela a cobrança recorrente ANTES de apagar qualquer coisa. Se o gateway falhar,
+        // a exclusão para aqui: melhor o usuário tentar de novo do que ficar com cobrança órfã.
+        if (subscriptionManagement is not null)
+            await subscriptionManagement.CancelForAccountDeletionAsync(userId, cancellationToken);
 
         var now = DateTime.UtcNow;
         await using var transaction = await dbContext.BeginTransactionAsync(cancellationToken);

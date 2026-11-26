@@ -7,28 +7,22 @@ using Microsoft.Extensions.Options;
 
 namespace InvestindoEmNegocio.Application.Services;
 
+/// <summary>
+/// O Mercado Pago não tem portal de cobrança hospedado: o "portal" leva para a tela de assinatura
+/// do app, que cancela e troca de plano pela API própria. A troca de cartão ainda precisa de um
+/// fluxo definido (ver decisão DEC-2).
+/// </summary>
 public sealed class BillingPortalService(
     IUserSubscriptionRepository userSubscriptionRepository,
-    IStripeBillingGateway stripeBillingGateway,
-    IOptions<StripeOptions> stripeOptions) : IBillingPortalService
+    IOptions<MercadoPagoOptions> mercadoPagoOptions,
+    IOptions<BillingOptions> billingOptions) : IBillingPortalService
 {
     public async Task<BillingPortalSessionResponse> CreatePortalSessionAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        var subscription = await userSubscriptionRepository.GetByUserIdAsync(userId, cancellationToken)
+        _ = await userSubscriptionRepository.GetByUserIdAsync(userId, cancellationToken)
             ?? throw new AppProblemException("Assinatura não encontrada", "Nenhuma assinatura foi encontrada para este usuário.", StatusCodes.Status404NotFound);
 
-        if (subscription.Provider == "mercado_pago")
-        {
-            // Mercado Pago não tem portal de cobrança hospedado — leva para a tela própria
-            // de assinatura, que já tem cancelar/trocar de plano via API própria.
-            var frontendBase = stripeOptions.Value.FrontendBaseUrl.TrimEnd('/');
-            return new BillingPortalSessionResponse($"{frontendBase}{stripeOptions.Value.PortalReturnPath}");
-        }
-
-        if (string.IsNullOrWhiteSpace(subscription.ExternalCustomerId))
-            throw new AppProblemException("Portal indisponível", "Esta assinatura ainda não possui um cliente externo vinculado.", StatusCodes.Status400BadRequest);
-
-        var url = await stripeBillingGateway.CreatePortalSessionAsync(subscription.ExternalCustomerId, cancellationToken);
-        return new BillingPortalSessionResponse(url);
+        var frontendBase = mercadoPagoOptions.Value.FrontendBaseUrl.TrimEnd('/');
+        return new BillingPortalSessionResponse($"{frontendBase}{billingOptions.Value.PortalReturnPath}");
     }
 }

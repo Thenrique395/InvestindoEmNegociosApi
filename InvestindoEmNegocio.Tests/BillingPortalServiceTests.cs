@@ -1,6 +1,5 @@
 using FluentAssertions;
 using InvestindoEmNegocio.Application.Exceptions;
-using InvestindoEmNegocio.Application.Interfaces;
 using InvestindoEmNegocio.Application.Services;
 using InvestindoEmNegocio.Domain.Entities;
 using InvestindoEmNegocio.Domain.Enums;
@@ -10,54 +9,29 @@ using Moq;
 
 namespace InvestindoEmNegocio.Tests;
 
+/// <summary>Mercado Pago não tem portal hospedado: o "portal" é a tela de assinatura do app.</summary>
 public class BillingPortalServiceTests
 {
-    private static BillingPortalService CreateSut(
-        Mock<IUserSubscriptionRepository> userSubscriptionRepository,
-        Mock<IStripeBillingGateway>? stripeGateway = null) =>
+    private static BillingPortalService CreateSut(Mock<IUserSubscriptionRepository> userSubscriptionRepository) =>
         new(
             userSubscriptionRepository.Object,
-            (stripeGateway ?? new Mock<IStripeBillingGateway>()).Object,
-            Options.Create(new StripeOptions { FrontendBaseUrl = "https://app.test", PortalReturnPath = "/assinatura" }));
+            Options.Create(new MercadoPagoOptions { FrontendBaseUrl = "https://app.test/" }),
+            Options.Create(new BillingOptions { PortalReturnPath = "/assinatura" }));
 
     [Fact]
-    public async Task CreatePortalSessionAsync_Should_Return_Stripe_Portal_Url_For_Stripe_Subscription()
+    public async Task CreatePortalSessionAsync_Should_Redirect_To_Own_Subscription_Page()
     {
         var userId = Guid.NewGuid();
-        var subscription = new UserSubscription(userId, "advanced", UserRole.Advanced, SubscriptionBillingCycle.Monthly, 59.90m, "BRL", DateTime.UtcNow, DateTime.UtcNow.AddMonths(1));
-        subscription.Activate("advanced", UserRole.Advanced, SubscriptionBillingCycle.Monthly, 59.90m, "BRL", DateTime.UtcNow, DateTime.UtcNow.AddMonths(1), "cus_test", "sub_test", null);
-
-        var repo = new Mock<IUserSubscriptionRepository>();
-        repo.Setup(x => x.GetByUserIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(subscription);
-
-        var stripeGateway = new Mock<IStripeBillingGateway>();
-        stripeGateway.Setup(x => x.CreatePortalSessionAsync("cus_test", It.IsAny<CancellationToken>())).ReturnsAsync("https://stripe.test/portal");
-
-        var sut = CreateSut(repo, stripeGateway);
-
-        var result = await sut.CreatePortalSessionAsync(userId);
-
-        result.Url.Should().Be("https://stripe.test/portal");
-    }
-
-    [Fact]
-    public async Task CreatePortalSessionAsync_Should_Redirect_To_Own_Subscription_Page_For_MercadoPago_Subscription()
-    {
-        var userId = Guid.NewGuid();
-        var subscription = new UserSubscription(userId, "advanced", UserRole.Advanced, SubscriptionBillingCycle.Monthly, 59.90m, "BRL", DateTime.UtcNow, DateTime.UtcNow.AddMonths(1));
-        subscription.Activate("advanced", UserRole.Advanced, SubscriptionBillingCycle.Monthly, 59.90m, "BRL", DateTime.UtcNow, DateTime.UtcNow.AddMonths(1), null, "preapproval_test", null);
+        var subscription = new UserSubscription(userId, "intermediate", UserRole.Intermediate, SubscriptionBillingCycle.Monthly, 29.90m, "BRL", DateTime.UtcNow, DateTime.UtcNow.AddMonths(1));
+        subscription.Activate("intermediate", UserRole.Intermediate, SubscriptionBillingCycle.Monthly, 29.90m, "BRL", DateTime.UtcNow, DateTime.UtcNow.AddMonths(1), null, "preapproval_test", null);
         subscription.SetProvider("mercado_pago");
 
         var repo = new Mock<IUserSubscriptionRepository>();
         repo.Setup(x => x.GetByUserIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(subscription);
 
-        var stripeGateway = new Mock<IStripeBillingGateway>();
-        var sut = CreateSut(repo, stripeGateway);
-
-        var result = await sut.CreatePortalSessionAsync(userId);
+        var result = await CreateSut(repo).CreatePortalSessionAsync(userId);
 
         result.Url.Should().Be("https://app.test/assinatura");
-        stripeGateway.Verify(x => x.CreatePortalSessionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -67,9 +41,7 @@ public class BillingPortalServiceTests
         var repo = new Mock<IUserSubscriptionRepository>();
         repo.Setup(x => x.GetByUserIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync((UserSubscription?)null);
 
-        var sut = CreateSut(repo);
-
-        await sut.Invoking(x => x.CreatePortalSessionAsync(userId))
+        await CreateSut(repo).Invoking(x => x.CreatePortalSessionAsync(userId))
             .Should().ThrowAsync<AppProblemException>();
     }
 }

@@ -13,7 +13,7 @@ public class UserSubscription
     public decimal PriceAmount { get; private set; }
     public string Currency { get; private set; }
     public bool AutoRenew { get; private set; } = true;
-    public string Provider { get; private set; } = "stripe";
+    public string Provider { get; private set; } = "mercado_pago";
     public string? ExternalCustomerId { get; private set; }
     public string? ExternalSubscriptionId { get; private set; }
     public string? ExternalPriceId { get; private set; }

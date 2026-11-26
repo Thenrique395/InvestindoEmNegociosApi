@@ -13,7 +13,7 @@ namespace InvestindoEmNegocio.Application.Services;
 
 /// <summary>
 /// Chamadas REST diretas à API do Mercado Pago — não existe um SDK .NET oficial tão maduro
-/// quanto o do Stripe, então HTTP direto é mais previsível e mantém o vocabulário do MP
+/// quanto outros, então HTTP direto é mais previsível e mantém o vocabulário do MP
 /// (preapproval, auto_recurring) isolado nesta classe.
 ///
 /// Mapeamento de status preapproval → vocabulário canônico ainda não validado contra o
@@ -42,7 +42,8 @@ public sealed class MercadoPagoBillingGateway(HttpClient httpClient, IOptions<Me
             Reason = reason,
             ExternalReference = externalReference,
             PayerEmail = payerEmail,
-            BackUrl = $"{frontendBase}{_options.SuccessPath}?external_reference={externalReference}",
+            // A tela de sucesso lê checkout_id (o external_reference é o Id do checkout).
+            BackUrl = $"{frontendBase}{_options.SuccessPath}?checkout_id={Uri.EscapeDataString(externalReference)}",
             Status = "pending",
             AutoRecurring = new AutoRecurringRequest
             {

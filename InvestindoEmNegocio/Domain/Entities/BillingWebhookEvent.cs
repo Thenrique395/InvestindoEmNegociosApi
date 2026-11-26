@@ -3,7 +3,7 @@ namespace InvestindoEmNegocio.Domain.Entities;
 public sealed class BillingWebhookEvent
 {
     public Guid Id { get; private set; } = Guid.NewGuid();
-    public string Provider { get; private set; } = "stripe";
+    public string Provider { get; private set; } = "mercado_pago";
     public string ProviderEventId { get; private set; } = string.Empty;
     public string EventType { get; private set; } = string.Empty;
     public Guid? UserId { get; private set; }
@@ -25,7 +25,7 @@ public sealed class BillingWebhookEvent
         string payloadJson,
         Guid? userId = null,
         Guid? billingCheckoutId = null,
-        string provider = "stripe")
+        string provider = "mercado_pago")
     {
         Provider = provider.Trim();
         ProviderEventId = providerEventId.Trim();

@@ -31,9 +31,7 @@ public class SubscriptionManagementServiceTests
             new UserSubscriptionRepository(dbContext),
             billingCheckoutRepository ?? Mock.Of<IBillingCheckoutRepository>(),
             userSessionService,
-            Mock.Of<IStripeBillingGateway>(),
             mercadoPagoBillingGateway ?? Mock.Of<IMercadoPagoBillingGateway>(),
-            Options.Create(new StripeOptions()),
             Mock.Of<ILogger<SubscriptionManagementService>>());
     }
 
@@ -157,6 +155,67 @@ public class SubscriptionManagementServiceTests
         result.Current.AutoRenew.Should().BeFalse();
         result.Current.RenewsAt.Should().BeCloseTo(renewsAt, TimeSpan.FromSeconds(1));
         mercadoPagoGateway.Verify(x => x.CancelAsync("preapproval_test", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // ---- COR-8: exclusão de conta com assinatura paga ----
+
+    private static async Task<(User, UserSubscription)> SeedMercadoPagoSubscriptionAsync(InvestDbContext dbContext)
+    {
+        var user = new User("Teste", $"del-{Guid.NewGuid():N}@teste.com", "hash");
+        user.SetRole(UserRole.Intermediate);
+        await dbContext.Users.AddAsync(user);
+        var subscription = new UserSubscription(user.Id, "intermediate", UserRole.Intermediate, SubscriptionBillingCycle.Monthly,
+            29.90m, "BRL", DateTime.UtcNow.AddMonths(-1), DateTime.UtcNow.AddDays(20));
+        subscription.Activate("intermediate", UserRole.Intermediate, SubscriptionBillingCycle.Monthly, 29.90m, "BRL",
+            DateTime.UtcNow.AddMonths(-1), DateTime.UtcNow.AddDays(20), null, "preapproval_del", null);
+        subscription.SetProvider("mercado_pago");
+        await dbContext.UserSubscriptions.AddAsync(subscription);
+        await dbContext.SaveChangesAsync();
+        return (user, subscription);
+    }
+
+    [Fact]
+    public async Task CancelForAccountDeletionAsync_Should_Cancel_On_Gateway_And_Locally()
+    {
+        await using var dbContext = CreateDbContext();
+        var (user, _) = await SeedMercadoPagoSubscriptionAsync(dbContext);
+        var gateway = new Mock<IMercadoPagoBillingGateway>();
+
+        await CreateSut(dbContext, mercadoPagoBillingGateway: gateway.Object).CancelForAccountDeletionAsync(user.Id);
+
+        gateway.Verify(x => x.CancelAsync("preapproval_del", It.IsAny<CancellationToken>()), Times.Once);
+        var stored = await dbContext.UserSubscriptions.SingleAsync();
+        stored.Status.Should().Be(UserSubscriptionStatus.Cancelled);
+        stored.AutoRenew.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CancelForAccountDeletionAsync_Should_Throw_And_Keep_Subscription_When_Gateway_Fails()
+    {
+        await using var dbContext = CreateDbContext();
+        var (user, _) = await SeedMercadoPagoSubscriptionAsync(dbContext);
+        var gateway = new Mock<IMercadoPagoBillingGateway>();
+        gateway.Setup(x => x.CancelAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("timeout"));
+
+        var act = async () => await CreateSut(dbContext, mercadoPagoBillingGateway: gateway.Object).CancelForAccountDeletionAsync(user.Id);
+
+        (await act.Should().ThrowAsync<AppProblemException>()).Which.StatusCode.Should().Be(503);
+        (await dbContext.UserSubscriptions.SingleAsync()).Status.Should().Be(UserSubscriptionStatus.Active,
+            "sem confirmação do gateway, nada muda");
+    }
+
+    [Fact]
+    public async Task CancelForAccountDeletionAsync_Should_Do_Nothing_Without_Paid_Subscription()
+    {
+        await using var dbContext = CreateDbContext();
+        var user = new User("Grátis", "free-del@teste.com", "hash");
+        await dbContext.Users.AddAsync(user);
+        await dbContext.SaveChangesAsync();
+        var gateway = new Mock<IMercadoPagoBillingGateway>(MockBehavior.Strict);
+
+        await CreateSut(dbContext, mercadoPagoBillingGateway: gateway.Object).CancelForAccountDeletionAsync(user.Id);
+
+        gateway.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -317,11 +376,11 @@ public class SubscriptionManagementServiceTests
 
         await CreateSut(dbContext, jwt.Object).RequestTrialAsync(user.Id);
 
-        (await dbContext.Users.SingleAsync()).Role.Should().Be(UserRole.Advanced);
+        (await dbContext.Users.SingleAsync()).Role.Should().Be(UserRole.Intermediate);
         (await dbContext.Users.SingleAsync()).TrialUsedAt.Should().NotBeNull();
         var storedSubscription = await dbContext.UserSubscriptions.SingleAsync();
         storedSubscription.IsTrial.Should().BeTrue();
-        storedSubscription.PlanCode.Should().Be("advanced");
+        storedSubscription.PlanCode.Should().Be("intermediate");
         storedSubscription.Status.Should().Be(UserSubscriptionStatus.Active);
     }
 

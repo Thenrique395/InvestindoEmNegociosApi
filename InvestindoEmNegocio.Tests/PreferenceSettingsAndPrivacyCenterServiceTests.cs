@@ -130,6 +130,73 @@ public class PreferenceSettingsAndPrivacyCenterServiceTests
     }
 
     [Fact]
+    public async Task DeleteOwnAccountAsync_Should_Abort_When_Subscription_Cannot_Be_Cancelled()
+    {
+        // COR-8: se o gateway não cancela, a conta NÃO é excluída (evita cobrança órfã).
+        await using var dbContext = CreateDbContext();
+        var user = new User("Teste", "abort@teste.com", BCrypt.Net.BCrypt.HashPassword("Senha@123"));
+        await dbContext.Users.AddAsync(user);
+        await dbContext.UserProfiles.AddAsync(new UserProfile(user.Id));
+        await dbContext.SaveChangesAsync();
+        var subscriptions = new Mock<ISubscriptionManagementService>();
+        subscriptions.Setup(x => x.CancelForAccountDeletionAsync(user.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AppProblemException("Não foi possível cancelar a assinatura", "x", 503));
+
+        var sut = new UserPrivacyCenterService(new UserRepository(dbContext), new RefreshTokenRepository(dbContext),
+            Mock.Of<IAuditService>(), dbContext, Mock.Of<IUserFileCleanupService>(), subscriptions.Object);
+
+        var act = async () => await sut.DeleteOwnAccountAsync(user.Id, new DeleteOwnAccountRequest("Senha@123", "EXCLUIR"));
+
+        await act.Should().ThrowAsync<AppProblemException>();
+        (await dbContext.UserProfiles.CountAsync(x => x.UserId == user.Id)).Should().Be(1, "nenhum dado foi apagado");
+        (await dbContext.Users.SingleAsync(x => x.Id == user.Id)).Email.Should().Be("abort@teste.com", "não foi anonimizado");
+    }
+
+    [Fact]
+    public async Task DeleteOwnAccountAsync_Should_Cancel_Subscription_Before_Removing_Data()
+    {
+        await using var dbContext = CreateDbContext();
+        var user = new User("Teste", "cancela@teste.com", BCrypt.Net.BCrypt.HashPassword("Senha@123"));
+        await dbContext.Users.AddAsync(user);
+        await dbContext.SaveChangesAsync();
+        var subscriptions = new Mock<ISubscriptionManagementService>();
+
+        var sut = new UserPrivacyCenterService(new UserRepository(dbContext), new RefreshTokenRepository(dbContext),
+            Mock.Of<IAuditService>(), dbContext, Mock.Of<IUserFileCleanupService>(), subscriptions.Object);
+
+        await sut.DeleteOwnAccountAsync(user.Id, new DeleteOwnAccountRequest("Senha@123", "EXCLUIR"));
+
+        subscriptions.Verify(x => x.CancelForAccountDeletionAsync(user.Id, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task DependencyInjection_Should_Provide_Subscription_Service_To_Privacy_Center()
+    {
+        // O parâmetro é opcional (para testes antigos); este teste garante que a DI injeta de fato.
+        var subscriptions = new Mock<ISubscriptionManagementService>();
+        subscriptions.Setup(x => x.CancelForAccountDeletionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("chamado-pela-di"));
+        var user = new User("DI", "di@teste.com", BCrypt.Net.BCrypt.HashPassword("Senha@123"));
+        var users = new Mock<IUserRepository>();
+        users.Setup(x => x.GetByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, users.Object);
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, Mock.Of<IRefreshTokenRepository>());
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, Mock.Of<IAuditService>());
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, Mock.Of<IInvestDbContext>());
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, Mock.Of<IUserFileCleanupService>());
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, subscriptions.Object);
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<IUserPrivacyCenterService, UserPrivacyCenterService>(services);
+        await using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var sut = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<IUserPrivacyCenterService>(provider);
+
+        var act = async () => await sut.DeleteOwnAccountAsync(user.Id, new DeleteOwnAccountRequest("Senha@123", "EXCLUIR"));
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("chamado-pela-di");
+    }
+
+    [Fact]
     public async Task GetPrivacySummaryAsync_Should_Report_Runtime_Privacy_Controls()
     {
         await using var dbContext = CreateDbContext();

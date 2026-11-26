@@ -5,7 +5,6 @@ using InvestindoEmNegocio.Domain.Enums;
 using InvestindoEmNegocio.Domain.Repositories;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
-using Stripe.Checkout;
 
 namespace InvestindoEmNegocio.Application.Services;
 
@@ -150,47 +149,6 @@ public sealed class BillingSubscriptionSyncService(
         await userSubscriptionRepository.SaveChangesAsync(cancellationToken);
         if (checkout is not null)
             await billingCheckoutRepository.SaveChangesAsync(cancellationToken);
-    }
-
-    public void ApplySessionStatus(BillingCheckout checkout, Session session, DateTime nowUtc, string eventType = "provider.sync")
-    {
-        checkout.AttachProviderObjects(session.CustomerId, session.SubscriptionId, session.PaymentIntentId, nowUtc);
-        var paymentStatus = session.PaymentStatus?.ToLowerInvariant();
-        if (paymentStatus == "paid" || paymentStatus == "no_payment_required")
-        {
-            checkout.MarkPaid(session.PaymentStatus, eventType, nowUtc);
-            return;
-        }
-
-        if (session.Status?.Equals("expired", StringComparison.OrdinalIgnoreCase) == true)
-        {
-            checkout.MarkExpired(eventType, nowUtc);
-            return;
-        }
-
-        if (paymentStatus == "unpaid")
-        {
-            checkout.MarkFailed("Pagamento não aprovado.", session.PaymentStatus, eventType, nowUtc);
-            return;
-        }
-
-        checkout.MarkPending(session.PaymentStatus, eventType, nowUtc);
-    }
-
-    public async Task<BillingCheckout?> ResolveCheckoutFromSessionAsync(Session session, CancellationToken cancellationToken = default)
-    {
-        BillingCheckout? checkout = null;
-        if (session.Metadata is not null
-            && session.Metadata.TryGetValue("checkoutId", out var checkoutIdRaw)
-            && Guid.TryParse(checkoutIdRaw, out var checkoutId))
-        {
-            checkout = await billingCheckoutRepository.GetByIdAsync(checkoutId, cancellationToken);
-        }
-
-        if (checkout is null && !string.IsNullOrWhiteSpace(session.Id))
-            checkout = await billingCheckoutRepository.GetByProviderCheckoutIdAsync(session.Id, cancellationToken);
-
-        return checkout;
     }
 
     public async Task<BillingCheckout?> FindCheckoutByPaymentIntentAsync(string paymentIntentId, CancellationToken cancellationToken = default)

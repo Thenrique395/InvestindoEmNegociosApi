@@ -20,7 +20,7 @@ public sealed class CsrfValidationMiddleware(RequestDelegate next)
             return;
         }
 
-        // Webhooks de gateway de pagamento (Stripe/Mercado Pago) não têm sessão de browser,
+        // Webhooks do gateway de pagamento (Mercado Pago) não têm sessão de browser,
         // logo não têm o cookie XSRF-TOKEN — a checagem abaixo só bloqueia quando o cookie
         // existe (sessão autenticada via browser), então requisições de webhook passam direto.
         if (context.Request.Cookies.TryGetValue(AuthCookieService.CsrfCookie, out var cookieToken) && !string.IsNullOrEmpty(cookieToken))
