@@ -9,11 +9,10 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/auth")]
 [Route("api/v1/auth")]
 [EnableRateLimiting("auth")]
 public class AuthController(
-    IAuthAccessApplicationService authAccessApplicationService,
+    IAuthAccessService authAccessService,
     IAuthAvailabilityService authAvailabilityService,
     IAuthCookieService authCookieService) : AuthenticatedControllerBase
 {
@@ -31,7 +30,7 @@ public class AuthController(
     [AllowAnonymous]
     public async Task<ActionResult<AuthSessionResponse>> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
-        var response = await authAccessApplicationService.LoginAsync(request, GetIpAddress(), GetUserAgent(), cancellationToken);
+        var response = await authAccessService.LoginAsync(request, GetIpAddress(), GetUserAgent(), cancellationToken);
         SetSessionCookies(response);
         return Ok(ToSessionResponse(response));
     }
@@ -44,7 +43,7 @@ public class AuthController(
         if (string.IsNullOrEmpty(refreshToken))
             throw new AppProblemException("Token inválido", "Sessão não encontrada.", StatusCodes.Status401Unauthorized);
 
-        var response = await authAccessApplicationService.RefreshAsync(new RefreshTokenRequest(refreshToken), cancellationToken);
+        var response = await authAccessService.RefreshAsync(new RefreshTokenRequest(refreshToken), cancellationToken);
         SetSessionCookies(response);
         return Ok(ToSessionResponse(response));
     }
@@ -55,7 +54,7 @@ public class AuthController(
     {
         var refreshToken = Request.Cookies[AuthCookieService.RefreshTokenCookie];
         if (!string.IsNullOrEmpty(refreshToken))
-            await authAccessApplicationService.LogoutAsync(new RefreshTokenRequest(refreshToken), cancellationToken);
+            await authAccessService.LogoutAsync(new RefreshTokenRequest(refreshToken), cancellationToken);
 
         authCookieService.ClearAuthCookies(Response);
         return NoContent();

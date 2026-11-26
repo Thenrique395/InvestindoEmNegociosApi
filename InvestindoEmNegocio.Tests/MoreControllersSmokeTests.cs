@@ -158,7 +158,7 @@ public class MoreControllersSmokeTests
         SetAuth(anticipationsController);
 
         (await c.List(null, null, null, null, new ListQuery(1, 10, null, null), CancellationToken.None)).Should().BeOfType<OkObjectResult>();
-        (await paymentsController.Pay(Guid.NewGuid(), new PaymentRequest(DateTime.UtcNow, 10m), CancellationToken.None)).Should().BeOfType<OkResult>();
+        (await paymentsController.Pay(Guid.NewGuid(), new PaymentRequest(DateTime.UtcNow, 10m), null, CancellationToken.None)).Should().BeOfType<OkResult>();
         (await anticipationsController.Create(Guid.NewGuid(), new AnticipationRequest(DateOnly.FromDateTime(DateTime.UtcNow)), CancellationToken.None)).Should().BeOfType<OkResult>();
         (await c.Delete(Guid.NewGuid(), CancellationToken.None)).Should().BeOfType<NoContentResult>();
 
@@ -216,19 +216,15 @@ public class MoreControllersSmokeTests
         var billingCheckoutCommand = new Mock<IBillingCheckoutCommandService>();
         var billingCheckoutQuery = new Mock<IBillingCheckoutQueryService>();
         var billingPortal = new Mock<IBillingPortalService>();
-        var billingWebhook = new Mock<IStripeBillingWebhookService>();
         var subscriptionCatalog = new Mock<ISubscriptionCatalogService>();
         var subscriptionManagement = new Mock<ISubscriptionManagementService>();
 
         billingCheckoutCommand
             .Setup(x => x.StartCheckoutAsync(It.IsAny<Guid>(), It.IsAny<StartBillingCheckoutRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StartBillingCheckoutResponse(Guid.NewGuid(), "stripe", "Pending", "https://checkout.test", "advanced", "Monthly", 59.90m, "BRL", DateTime.UtcNow.AddMinutes(30)));
+            .ReturnsAsync(new StartBillingCheckoutResponse(Guid.NewGuid(), "mercado_pago", "Pending", "https://checkout.test", "advanced", "Monthly", 59.90m, "BRL", DateTime.UtcNow.AddMinutes(30)));
         billingCheckoutQuery
             .Setup(x => x.GetCheckoutStatusAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new BillingCheckoutStatusResponse(Guid.NewGuid(), "stripe", "Pending", "advanced", "Monthly", 59.90m, "BRL", "cs_test", "sub_test", "unpaid", false, false, true, false, false, DateTime.UtcNow.AddMinutes(30), null, null, null, null, null));
-        billingCheckoutQuery
-            .Setup(x => x.GetCheckoutStatusByProviderSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new BillingCheckoutStatusResponse(Guid.NewGuid(), "stripe", "Paid", "advanced", "Monthly", 59.90m, "BRL", "cs_test", "sub_test", "paid", false, false, true, true, true, DateTime.UtcNow.AddMinutes(30), DateTime.UtcNow, DateTime.UtcNow.AddMonths(1), null, null, null));
+            .ReturnsAsync(new BillingCheckoutStatusResponse(Guid.NewGuid(), "mercado_pago", "Pending", "intermediate", "Monthly", 29.90m, "BRL", "preapproval_test", "sub_test", "unpaid", false, false, true, false, false, DateTime.UtcNow.AddMinutes(30), null, null, null, null, null));
         billingPortal
             .Setup(x => x.CreatePortalSessionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new BillingPortalSessionResponse("https://portal.test"));
@@ -254,36 +250,25 @@ public class MoreControllersSmokeTests
         var billingCheckoutsController = new BillingCheckoutsController(billingCheckoutCommand.Object, billingCheckoutQuery.Object);
         var billingPortalController = new BillingPortalController(billingPortal.Object);
         var subscriptionsController = new SubscriptionsController(subscriptionCatalog.Object, subscriptionManagement.Object, new AuthCookieService(Options.Create(new AuthCookieOptions())));
-        var webhookController = new StripeWebhooksController(billingWebhook.Object)
-        {
-            ControllerContext = new ControllerContext
-            {
-                HttpContext = new DefaultHttpContext()
-            }
-        };
 
         SetAuth(billingCheckoutsController);
         SetAuth(billingPortalController);
         SetAuth(subscriptionsController);
-        webhookController.ControllerContext.HttpContext.Request.Body = new MemoryStream("""{"id":"evt_1"}"""u8.ToArray());
-        webhookController.ControllerContext.HttpContext.Request.Headers["Stripe-Signature"] = "sig_test";
 
         (await billingCheckoutsController.Start(new StartBillingCheckoutRequest("advanced", "Monthly"), CancellationToken.None)).Result.Should().BeOfType<OkObjectResult>();
         (await billingCheckoutsController.GetStatus(Guid.NewGuid(), CancellationToken.None)).Should().BeOfType<OkObjectResult>();
-        (await billingCheckoutsController.GetStatusBySession("cs_test", CancellationToken.None)).Should().BeOfType<OkObjectResult>();
         (await billingPortalController.Create(CancellationToken.None)).Result.Should().BeOfType<OkObjectResult>();
         (await subscriptionsController.GetCatalog(CancellationToken.None)).Should().BeOfType<OkObjectResult>();
         (await subscriptionsController.Change(new ChangeSubscriptionRequest("basic", "Monthly"), CancellationToken.None)).Should().BeOfType<OkObjectResult>();
         (await subscriptionsController.Cancel(CancellationToken.None)).Should().BeOfType<OkObjectResult>();
-        (await webhookController.Receive(CancellationToken.None)).Should().BeOfType<OkResult>();
     }
 
     [Fact]
     public async Task Auth_And_Privacy_Controllers_Should_Cover_Main_Flows()
     {
-        var authAccess = new Mock<IAuthAccessApplicationService>();
-        var authRegistration = new Mock<IAuthRegistrationApplicationService>();
-        var authPassword = new Mock<IAuthPasswordApplicationService>();
+        var authAccess = new Mock<IAuthAccessService>();
+        var authRegistration = new Mock<IAuthRegistrationService>();
+        var authPassword = new Mock<IAuthPasswordService>();
         var privacy = new Mock<IUserPrivacyCenterService>();
 
         authAccess.Setup(x => x.LoginAsync(It.IsAny<LoginRequest>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))

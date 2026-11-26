@@ -8,17 +8,16 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/auth")]
 [Route("api/v1/auth")]
 [EnableRateLimiting("auth")]
-public class AuthPasswordsController(IAuthPasswordApplicationService authPasswordApplicationService) : AuthenticatedControllerBase
+public class AuthPasswordsController(IAuthPasswordService authPasswordService) : AuthenticatedControllerBase
 {
     [HttpPost("change-password")]
     [Authorize(Policy = AppAuthorizationPolicies.FeatureAuthSecurityManage)]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        await authPasswordApplicationService.ChangePasswordAsync(userId, request, GetIpAddress(), GetUserAgent(), cancellationToken);
+        await authPasswordService.ChangePasswordAsync(userId, request, GetIpAddress(), GetUserAgent(), cancellationToken);
         return NoContent();
     }
 
@@ -26,7 +25,7 @@ public class AuthPasswordsController(IAuthPasswordApplicationService authPasswor
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken cancellationToken)
     {
-        await authPasswordApplicationService.ForgotPasswordAsync(request, GetIpAddress(), GetUserAgent(), cancellationToken);
+        await authPasswordService.ForgotPasswordAsync(request, GetIpAddress(), GetUserAgent(), cancellationToken);
         return Accepted();
     }
 
@@ -34,7 +33,7 @@ public class AuthPasswordsController(IAuthPasswordApplicationService authPasswor
     [AllowAnonymous]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken cancellationToken)
     {
-        await authPasswordApplicationService.ResetPasswordAsync(request, GetIpAddress(), GetUserAgent(), cancellationToken);
+        await authPasswordService.ResetPasswordAsync(request, GetIpAddress(), GetUserAgent(), cancellationToken);
         return NoContent();
     }
 }

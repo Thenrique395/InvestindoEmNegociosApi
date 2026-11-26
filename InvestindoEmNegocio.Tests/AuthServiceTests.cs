@@ -1,9 +1,11 @@
 using FluentAssertions;
 using InvestindoEmNegocio.Application.DTOs;
+using InvestindoEmNegocio.Application.Exceptions;
 using InvestindoEmNegocio.Application.Interfaces;
 using InvestindoEmNegocio.Application.Services;
 using InvestindoEmNegocio.Domain.Entities;
 using InvestindoEmNegocio.Domain.Repositories;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -22,9 +24,10 @@ public class AuthServiceTests
 
         var sut = BuildSut(userRepository: userRepository);
 
-        Func<Task> act = async () => await sut.RegisterAsync(new RegisterUserRequest("User", "user@local", "Password123!", "52998224725"), CancellationToken.None);
+        Func<Task> act = async () => await sut.Registration.RegisterAsync(new RegisterUserRequest("User", "user@local", "Password123!", "52998224725"), CancellationToken.None);
 
-        await act.Should().ThrowAsync<InvalidOperationException>()
+        await act.Should().ThrowAsync<AppProblemException>()
+            .Where(e => e.StatusCode == StatusCodes.Status409Conflict)
             .WithMessage("*E-mail já está em uso*");
     }
 
@@ -43,7 +46,7 @@ public class AuthServiceTests
 
         var sut = BuildSut(userRepository: userRepository, accountRepository: accountRepository);
 
-        var response = await sut.RegisterAsync(
+        var response = await sut.Registration.RegisterAsync(
             new RegisterUserRequest("User", "user@local", "Password123!", "52998224725"),
             CancellationToken.None);
 
@@ -69,10 +72,10 @@ public class AuthServiceTests
 
         var sut = BuildSut(userRepository: userRepository);
 
-        Func<Task> act = async () => await sut.LoginAsync(new LoginRequest("user@local", "wrong"), CancellationToken.None);
+        Func<Task> act = async () => await sut.Access.LoginAsync(new LoginRequest("user@local", "wrong"), null, null, CancellationToken.None);
 
-        await act.Should().ThrowAsync<UnauthorizedAccessException>()
-            .WithMessage("*Credenciais inválidas*");
+        await act.Should().ThrowAsync<AppProblemException>()
+            .Where(e => e.StatusCode == StatusCodes.Status401Unauthorized && e.Title == "Credenciais inválidas");
         user.FailedLoginAttempts.Should().Be(1);
         userRepository.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -91,10 +94,31 @@ public class AuthServiceTests
 
         var sut = BuildSut(userRepository: userRepository);
 
-        Func<Task> act = async () => await sut.LoginAsync(new LoginRequest("user@local", "Password123!"), CancellationToken.None);
+        Func<Task> act = async () => await sut.Access.LoginAsync(new LoginRequest("user@local", "Password123!"), null, null, CancellationToken.None);
 
-        await act.Should().ThrowAsync<UnauthorizedAccessException>()
-            .WithMessage("*Credenciais inválidas*");
+        await act.Should().ThrowAsync<AppProblemException>()
+            .Where(e => e.StatusCode == StatusCodes.Status401Unauthorized && e.Title == "Credenciais inválidas");
+    }
+
+    [Fact]
+    public async Task LoginAsync_Should_Issue_Session_And_Audit_On_Success()
+    {
+        var user = new User("User", "user@local", BCrypt.Net.BCrypt.HashPassword("Password123!"));
+        user.ConfirmEmail();
+        var userRepository = new Mock<IUserRepository>();
+        userRepository
+            .Setup(x => x.GetByEmailAsync("user@local", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+        var auditService = new Mock<IAuditService>();
+
+        var sut = BuildSut(userRepository: userRepository, auditService: auditService);
+
+        var response = await sut.Access.LoginAsync(new LoginRequest("user@local", "Password123!"), "127.0.0.1", "xunit", CancellationToken.None);
+
+        response.Token.Should().Be("access-token");
+        auditService.Verify(x => x.LogAsync(
+                response.UserId, "LOGIN", "User", response.UserId.ToString(), "127.0.0.1", "xunit", null, It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -111,9 +135,10 @@ public class AuthServiceTests
 
         var sut = BuildSut(userRepository: userRepository);
 
-        Func<Task> act = async () => await sut.LoginAsync(new LoginRequest("user@local", "Password123!"), CancellationToken.None);
+        Func<Task> act = async () => await sut.Access.LoginAsync(new LoginRequest("user@local", "Password123!"), null, null, CancellationToken.None);
 
-        await act.Should().ThrowAsync<Application.Exceptions.EmailNotConfirmedException>();
+        await act.Should().ThrowAsync<AppProblemException>()
+            .Where(e => e.StatusCode == StatusCodes.Status403Forbidden && e.Code == "email_not_confirmed");
     }
 
     [Fact]
@@ -135,9 +160,10 @@ public class AuthServiceTests
 
         var sut = BuildSut(userRepository: userRepository, refreshTokenRepository: refreshTokenRepository);
 
-        Func<Task> act = async () => await sut.RefreshAsync(new RefreshTokenRequest("plain-token"), CancellationToken.None);
+        Func<Task> act = async () => await sut.Access.RefreshAsync(new RefreshTokenRequest("plain-token"), CancellationToken.None);
 
-        await act.Should().ThrowAsync<UnauthorizedAccessException>()
+        await act.Should().ThrowAsync<AppProblemException>()
+            .Where(e => e.StatusCode == StatusCodes.Status401Unauthorized)
             .WithMessage("*Refresh token inválido*");
     }
 
@@ -152,7 +178,7 @@ public class AuthServiceTests
 
         var sut = BuildSut(refreshTokenRepository: refreshTokenRepository);
 
-        await sut.LogoutAsync(new RefreshTokenRequest("plain-token"), CancellationToken.None);
+        await sut.Access.LogoutAsync(new RefreshTokenRequest("plain-token"), CancellationToken.None);
 
         refreshToken.IsRevoked.Should().BeTrue();
         refreshTokenRepository.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
@@ -183,7 +209,7 @@ public class AuthServiceTests
             refreshTokenRepository: refreshTokenRepository,
             jwtTokenGenerator: jwtTokenGenerator);
 
-        var result = await sut.RefreshAsync(new RefreshTokenRequest("plain-refresh-token"), CancellationToken.None);
+        var result = await sut.Access.RefreshAsync(new RefreshTokenRequest("plain-refresh-token"), CancellationToken.None);
 
         result.Token.Should().Be("new-access-token");
         result.RefreshToken.Should().NotBeNullOrWhiteSpace();
@@ -203,9 +229,10 @@ public class AuthServiceTests
 
         var sut = BuildSut(refreshTokenRepository: refreshTokenRepository);
 
-        Func<Task> act = async () => await sut.RefreshAsync(new RefreshTokenRequest("invalid"), CancellationToken.None);
+        Func<Task> act = async () => await sut.Access.RefreshAsync(new RefreshTokenRequest("invalid"), CancellationToken.None);
 
-        await act.Should().ThrowAsync<UnauthorizedAccessException>()
+        await act.Should().ThrowAsync<AppProblemException>()
+            .Where(e => e.StatusCode == StatusCodes.Status401Unauthorized)
             .WithMessage("*Refresh token inválido*");
         refreshTokenRepository.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -225,12 +252,13 @@ public class AuthServiceTests
 
         for (var attempt = 1; attempt <= 4; attempt++)
         {
-            var act = async () => await sut.LoginAsync(new LoginRequest("user@local", "wrong"), CancellationToken.None);
-            await act.Should().ThrowAsync<UnauthorizedAccessException>();
+            var act = async () => await sut.Access.LoginAsync(new LoginRequest("user@local", "wrong"), null, null, CancellationToken.None);
+            await act.Should().ThrowAsync<AppProblemException>();
         }
 
-        Func<Task> lockedAttempt = async () => await sut.LoginAsync(new LoginRequest("user@local", "wrong"), CancellationToken.None);
-        await lockedAttempt.Should().ThrowAsync<InvalidOperationException>()
+        Func<Task> lockedAttempt = async () => await sut.Access.LoginAsync(new LoginRequest("user@local", "wrong"), null, null, CancellationToken.None);
+        await lockedAttempt.Should().ThrowAsync<AppProblemException>()
+            .Where(e => e.StatusCode == StatusCodes.Status423Locked)
             .WithMessage("*Conta bloqueada temporariamente*");
 
         user.IsLocked(DateTime.UtcNow).Should().BeTrue();
@@ -247,12 +275,15 @@ public class AuthServiceTests
 
         var sut = BuildSut(userRepository: userRepository);
 
-        Func<Task> act = async () => await sut.ChangePasswordAsync(
+        Func<Task> act = async () => await sut.Password.ChangePasswordAsync(
             user.Id,
             new ChangePasswordRequest("wrong-current", "NewPassword123!"),
+            null,
+            null,
             CancellationToken.None);
 
-        await act.Should().ThrowAsync<UnauthorizedAccessException>()
+        await act.Should().ThrowAsync<AppProblemException>()
+            .Where(e => e.StatusCode == StatusCodes.Status401Unauthorized && e.Title == "Senha inválida")
             .WithMessage("*Senha atual inválida*");
     }
 
@@ -271,9 +302,11 @@ public class AuthServiceTests
 
         var sut = BuildSut(userRepository: userRepository);
 
-        await sut.ChangePasswordAsync(
+        await sut.Password.ChangePasswordAsync(
             user.Id,
             new ChangePasswordRequest(oldPassword, newPassword),
+            null,
+            null,
             CancellationToken.None);
 
         user.PasswordHash.Should().NotBe(previousHash);
@@ -296,9 +329,11 @@ public class AuthServiceTests
         var refreshTokenRepository = new Mock<IRefreshTokenRepository>();
         var sut = BuildSut(userRepository: userRepository, refreshTokenRepository: refreshTokenRepository);
 
-        await sut.ChangePasswordAsync(
+        await sut.Password.ChangePasswordAsync(
             user.Id,
             new ChangePasswordRequest(oldPassword, "NewPassword123!"),
+            null,
+            null,
             CancellationToken.None);
 
         user.TokenVersion.Should().BeGreaterThan(previousTokenVersion);
@@ -316,7 +351,7 @@ public class AuthServiceTests
 
         var sut = BuildSut(userRepository: userRepository, emailSender: emailSender);
 
-        await sut.ForgotPasswordAsync(new ForgotPasswordRequest("missing@local"), CancellationToken.None);
+        await sut.Password.ForgotPasswordAsync(new ForgotPasswordRequest("missing@local"), null, null, CancellationToken.None);
 
         emailSender.Verify(x => x.SendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -344,7 +379,7 @@ public class AuthServiceTests
 
         var previousTokenVersion = user.TokenVersion;
 
-        await sut.ResetPasswordAsync(new ResetPasswordRequest(rawResetToken, "NovaSenha123!"), CancellationToken.None);
+        await sut.Password.ResetPasswordAsync(new ResetPasswordRequest(rawResetToken, "NovaSenha123!"), null, null, CancellationToken.None);
 
         resetToken.IsUsed.Should().BeTrue();
         user.TokenVersion.Should().BeGreaterThan(previousTokenVersion);
@@ -352,14 +387,18 @@ public class AuthServiceTests
         refreshRepository.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    private static IAuthService BuildSut(
+    private sealed record AuthSut(AuthRegistrationService Registration, AuthAccessService Access, AuthPasswordService Password);
+
+    private static AuthSut BuildSut(
         Mock<IUserRepository>? userRepository = null,
         Mock<IAccountRepository>? accountRepository = null,
         Mock<IRefreshTokenRepository>? refreshTokenRepository = null,
         Mock<IPasswordResetTokenRepository>? passwordResetTokenRepository = null,
         Mock<IJwtTokenGenerator>? jwtTokenGenerator = null,
-        Mock<IEmailSender>? emailSender = null)
+        Mock<IEmailSender>? emailSender = null,
+        Mock<IAuditService>? auditService = null)
     {
+        var audit = auditService?.Object ?? Mock.Of<IAuditService>();
         var spaceBootstrapService = Mock.Of<ISpaceBootstrapService>(x => x.EnsureDefaultSpaceAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()) == Task.FromResult(Guid.NewGuid()));
         var sessionService = new UserSessionService(
             refreshTokenRepository?.Object ?? Mock.Of<IRefreshTokenRepository>(),
@@ -392,17 +431,16 @@ public class AuthServiceTests
             bootstrapService,
             spaceBootstrapService,
             sessionService,
+            audit,
             NullLogger<AuthAccessService>.Instance);
         var authPasswordService = new AuthPasswordService(
             userRepository?.Object ?? Mock.Of<IUserRepository>(),
             passwordResetService,
             sessionService,
+            audit,
             NullLogger<AuthPasswordService>.Instance);
 
-        return new AuthService(
-            authRegistrationService,
-            authAccessService,
-            authPasswordService);
+        return new AuthSut(authRegistrationService, authAccessService, authPasswordService);
     }
 
     private static Mock<IJwtTokenGenerator> CreateDefaultTokenGenerator()

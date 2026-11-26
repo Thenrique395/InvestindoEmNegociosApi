@@ -6,7 +6,7 @@ namespace InvestindoEmNegocio.Tests;
 
 public class CleanArchitectureRulesTests
 {
-    private static readonly Assembly BackendAssembly = typeof(InvestindoEmNegocio.Application.Services.AuthService).Assembly;
+    private static readonly Assembly BackendAssembly = typeof(InvestindoEmNegocio.Application.Services.AuthAccessService).Assembly;
 
     [Fact]
     public void Domain_Should_Not_Depend_On_Outer_Layers()

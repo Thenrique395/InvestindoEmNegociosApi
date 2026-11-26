@@ -1,15 +1,19 @@
 using InvestindoEmNegocio.Application.DTOs;
+using InvestindoEmNegocio.Application.Exceptions;
 using InvestindoEmNegocio.Application.Interfaces;
 using InvestindoEmNegocio.Application.Validation;
 using InvestindoEmNegocio.Domain.Entities;
+using InvestindoEmNegocio.Domain.Common;
 using InvestindoEmNegocio.Domain.Repositories;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
 namespace InvestindoEmNegocio.Application.Services;
 
 using BCryptNet = BCrypt.Net.BCrypt;
 
-public class AuthRegistrationService(
+/// <summary>Cadastro com double opt-in e contrato de erro da API.</summary>
+public sealed class AuthRegistrationService(
     IUserRepository userRepository,
     IUserAccountBootstrapService userAccountBootstrapService,
     ISpaceBootstrapService spaceBootstrapService,
@@ -19,6 +23,24 @@ public class AuthRegistrationService(
     private readonly ILogger<AuthRegistrationService> _logger = logger;
 
     public async Task<RegisteredUserResponse> RegisterAsync(RegisterUserRequest request, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await CreateUserAsync(request, cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            _logger.LogWarning(ex, "Falha de validação ao registrar usuário para {Email}", LogMasking.Email(request.Email));
+            throw new AppProblemException("Cadastro inválido", ex.Message, StatusCodes.Status400BadRequest);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Conflito de registro para {Email}", LogMasking.Email(request.Email));
+            throw new AppProblemException("Cadastro inválido", ex.Message, StatusCodes.Status409Conflict);
+        }
+    }
+
+    private async Task<RegisteredUserResponse> CreateUserAsync(RegisterUserRequest request, CancellationToken cancellationToken)
     {
         var normalizedEmail = AuthServicePolicies.NormalizeEmail(request.Email);
         if (await userRepository.EmailExistsAsync(normalizedEmail, cancellationToken))

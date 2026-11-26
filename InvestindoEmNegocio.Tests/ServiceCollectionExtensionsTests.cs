@@ -48,7 +48,6 @@ public class ServiceCollectionExtensionsTests
                 ["Jwt:SecretKey"] = "12345678901234567890123456789012",
                 ["Jwt:ExpiresMinutes"] = "60",
                 ["DataPortability:Enabled"] = "true",
-                ["B3Api:Enabled"] = "true",
                 ["MarketData:Provider"] = "Brapi"
             })
             .Build();
@@ -203,13 +202,11 @@ public class ServiceCollectionExtensionsTests
 
         services.AddApplicationDependencies();
 
-        services.Any(x => x.ServiceType == typeof(IAuthService)).Should().BeTrue();
-        services.Any(x => x.ServiceType == typeof(IAuthRegistrationApplicationService)).Should().BeTrue();
-        services.Any(x => x.ServiceType == typeof(IAuthAccessApplicationService)).Should().BeTrue();
-        services.Any(x => x.ServiceType == typeof(IAuthPasswordApplicationService)).Should().BeTrue();
+        services.Any(x => x.ServiceType == typeof(IAuthRegistrationService)).Should().BeTrue();
+        services.Any(x => x.ServiceType == typeof(IAuthAccessService)).Should().BeTrue();
+        services.Any(x => x.ServiceType == typeof(IAuthPasswordService)).Should().BeTrue();
         services.Any(x => x.ServiceType == typeof(IInvestmentsService)).Should().BeTrue();
         services.Any(x => x.ServiceType == typeof(IDataPortabilityService)).Should().BeTrue();
-        services.Any(x => x.ServiceType == typeof(IB3SyncService)).Should().BeTrue();
         services.Any(x => x.ServiceType == typeof(IProfileQueryService)).Should().BeTrue();
         services.Any(x => x.ServiceType == typeof(IProfileCommandService)).Should().BeTrue();
         services.Any(x => x.ServiceType == typeof(IPreferenceSettingsService)).Should().BeTrue();
@@ -228,8 +225,8 @@ public class ServiceCollectionExtensionsTests
         services.Any(x => x.ServiceType == typeof(IBillingCheckoutQueryService)).Should().BeTrue();
         services.Any(x => x.ServiceType == typeof(IBillingPortalService)).Should().BeTrue();
         services.Any(x => x.ServiceType == typeof(IBillingSubscriptionSyncService)).Should().BeTrue();
-        services.Any(x => x.ServiceType == typeof(IStripeBillingWebhookProcessor)).Should().BeTrue();
-        services.Any(x => x.ServiceType == typeof(IStripeBillingWebhookService)).Should().BeTrue();
+        services.Any(x => x.ServiceType == typeof(IMercadoPagoBillingWebhookService)).Should().BeTrue();
+        services.Any(x => x.ServiceType == typeof(IPaymentProvider)).Should().BeTrue();
         services.Any(x => x.ServiceType == typeof(ISubscriptionCatalogService)).Should().BeTrue();
         services.Any(x => x.ServiceType == typeof(ISubscriptionManagementService)).Should().BeTrue();
     }
@@ -239,11 +236,7 @@ public class ServiceCollectionExtensionsTests
     {
         var services = new ServiceCollection();
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["B3Api:BaseUrl"] = "https://api.b3.com.br/",
-                ["B3Api:TimeoutSeconds"] = "17"
-            })
+            .AddInMemoryCollection(new Dictionary<string, string?>())
             .Build();
 
         services.AddLogging();
@@ -261,13 +254,9 @@ public class ServiceCollectionExtensionsTests
         brapiClient.DefaultRequestHeaders.Accept.Any(x => x.MediaType == "application/json").Should().BeTrue();
         brapiClient.DefaultRequestHeaders.UserAgent.ToString().Should().Contain("InvestindoEmNegocio/1.0");
 
-        var b3Client = factory.CreateClient("IB3Connector");
-        b3Client.Timeout.Should().Be(TimeSpan.FromSeconds(17));
-
         // Resolve typed service to execute scoped registrations
         using var scope = provider.CreateScope();
         scope.ServiceProvider.GetService<IInvestmentBenchmarksService>().Should().NotBeNull();
-        scope.ServiceProvider.GetService<IB3Connector>().Should().NotBeNull();
         await Task.CompletedTask;
     }
 
@@ -302,7 +291,6 @@ public class ServiceCollectionExtensionsTests
         provider.GetService<IValidator<UpdateUserRoleRequest>>().Should().BeOfType<UpdateUserRoleRequestValidator>();
         provider.GetService<IValidator<UpdateOnboardingRequest>>().Should().BeOfType<UpdateOnboardingRequestValidator>();
         provider.GetService<IValidator<ConfirmB3ImportRequest>>().Should().BeOfType<ConfirmB3ImportRequestValidator>();
-        provider.GetService<IValidator<B3SyncRequest>>().Should().BeOfType<B3SyncRequestValidator>();
         provider.GetService<IValidator<UploadB3ReportRequest>>().Should().BeOfType<UploadB3ReportRequestValidator>();
         provider.GetService<IValidator<UploadCsvStatementRequest>>().Should().BeOfType<UploadCsvStatementRequestValidator>();
         provider.GetService<IValidator<UploadOfxRequest>>().Should().BeOfType<UploadOfxRequestValidator>();
@@ -317,7 +305,6 @@ public class ServiceCollectionExtensionsTests
         provider.GetService<IValidator<LoanContractRequest>>().Should().BeOfType<LoanContractRequestValidator>();
         provider.GetService<IValidator<FinancialAssistantChatRequest>>().Should().BeOfType<FinancialAssistantChatRequestValidator>();
         provider.GetService<IValidator<GenerateMonthlyFinancialSnapshotRequest>>().Should().BeOfType<GenerateMonthlyFinancialSnapshotRequestValidator>();
-        provider.GetService<IValidator<UpsertIncomeGoalRequest>>().Should().BeOfType<UpsertIncomeGoalRequestValidator>();
         provider.GetService<IValidator<AnticipationRequest>>().Should().BeOfType<AnticipationRequestValidator>();
         provider.GetService<IValidator<UpdateNotificationSettingsRequest>>().Should().BeOfType<UpdateNotificationSettingsRequestValidator>();
         provider.GetService<IValidator<UploadAvatarRequest>>().Should().BeOfType<UploadAvatarRequestValidator>();

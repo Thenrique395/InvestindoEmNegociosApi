@@ -238,7 +238,7 @@ public class AuthCookieIntegrationTests
         builder.Services.AddSingleton<IAuthCookieService, AuthCookieService>();
         builder.Services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
         builder.Services.AddSingleton<IAuthAvailabilityService>(new FakeAuthAvailabilityService());
-        builder.Services.AddSingleton<IAuthAccessApplicationService>(sp =>
+        builder.Services.AddSingleton<IAuthAccessService>(sp =>
             new FakeAuthAccessApplicationService(sp.GetRequiredService<IJwtTokenGenerator>()));
         // OnTokenValidated (revogação imediata de sessão) resolve IUserRepository por
         // requisição — sem isso, toda requisição autenticada deste host de teste falharia.
@@ -286,7 +286,7 @@ public class AuthCookieIntegrationTests
         public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
-    private sealed class FakeAuthAccessApplicationService(IJwtTokenGenerator jwtTokenGenerator) : IAuthAccessApplicationService
+    private sealed class FakeAuthAccessApplicationService(IJwtTokenGenerator jwtTokenGenerator) : IAuthAccessService
     {
         internal static readonly User TestUser = CreateTestUser();
 

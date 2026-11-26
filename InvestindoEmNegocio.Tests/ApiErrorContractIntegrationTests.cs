@@ -38,9 +38,9 @@ public class ApiErrorContractIntegrationTests
 
         await using var app = await BuildTestAppAsync(services =>
         {
-            services.AddSingleton<IAuthAccessApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthRegistrationApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthPasswordApplicationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthAccessService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthRegistrationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthPasswordService>(fakeAuthApplicationService);
             services.AddSingleton<IDataPortabilityApplicationService>(new FakeDataPortabilityApplicationService());
         });
 
@@ -68,9 +68,9 @@ public class ApiErrorContractIntegrationTests
         await using var app = await BuildTestAppAsync(services =>
         {
             var fakeAuthApplicationService = new FakeAuthApplicationService();
-            services.AddSingleton<IAuthAccessApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthRegistrationApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthPasswordApplicationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthAccessService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthRegistrationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthPasswordService>(fakeAuthApplicationService);
             services.AddSingleton<IDataPortabilityApplicationService>(fakeDataPortabilityApplicationService);
         });
 
@@ -96,9 +96,9 @@ public class ApiErrorContractIntegrationTests
 
         await using var app = await BuildTestAppAsync(services =>
         {
-            services.AddSingleton<IAuthAccessApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthRegistrationApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthPasswordApplicationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthAccessService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthRegistrationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthPasswordService>(fakeAuthApplicationService);
             services.AddSingleton<IDataPortabilityApplicationService>(new FakeDataPortabilityApplicationService());
         });
 
@@ -121,9 +121,9 @@ public class ApiErrorContractIntegrationTests
 
         await using var app = await BuildTestAppAsync(services =>
         {
-            services.AddSingleton<IAuthAccessApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthRegistrationApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthPasswordApplicationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthAccessService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthRegistrationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthPasswordService>(fakeAuthApplicationService);
             services.AddSingleton<IDataPortabilityApplicationService>(new FakeDataPortabilityApplicationService());
         });
 
@@ -143,9 +143,9 @@ public class ApiErrorContractIntegrationTests
         await using var app = await BuildTestAppAsync(services =>
         {
             var fakeAuthApplicationService = new FakeAuthApplicationService();
-            services.AddSingleton<IAuthAccessApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthRegistrationApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthPasswordApplicationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthAccessService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthRegistrationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthPasswordService>(fakeAuthApplicationService);
             services.AddSingleton<IDataPortabilityApplicationService>(new FakeDataPortabilityApplicationService());
         });
 
@@ -169,9 +169,9 @@ public class ApiErrorContractIntegrationTests
         await using var app = await BuildTestAppAsync(services =>
         {
             var fakeAuthApplicationService = new FakeAuthApplicationService();
-            services.AddSingleton<IAuthAccessApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthRegistrationApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthPasswordApplicationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthAccessService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthRegistrationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthPasswordService>(fakeAuthApplicationService);
             services.AddSingleton<IDataPortabilityApplicationService>(new FakeDataPortabilityApplicationService());
             var accounts = new FakeAccountsService();
             services.AddSingleton<IAccountsService>(accounts);
@@ -200,9 +200,9 @@ public class ApiErrorContractIntegrationTests
         await using var app = await BuildTestAppAsync(services =>
         {
             var fakeAuthApplicationService = new FakeAuthApplicationService();
-            services.AddSingleton<IAuthAccessApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthRegistrationApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthPasswordApplicationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthAccessService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthRegistrationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthPasswordService>(fakeAuthApplicationService);
             services.AddSingleton<IDataPortabilityApplicationService>(new FakeDataPortabilityApplicationService());
             var accounts = new FakeAccountsService
             {
@@ -233,9 +233,9 @@ public class ApiErrorContractIntegrationTests
         await using var app = await BuildTestAppAsync(services =>
         {
             var fakeAuthApplicationService = new FakeAuthApplicationService();
-            services.AddSingleton<IAuthAccessApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthRegistrationApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthPasswordApplicationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthAccessService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthRegistrationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthPasswordService>(fakeAuthApplicationService);
             services.AddSingleton<IDataPortabilityApplicationService>(new FakeDataPortabilityApplicationService());
             services.AddSingleton<ICategoriesService>(new FakeCategoriesService
             {
@@ -262,9 +262,9 @@ public class ApiErrorContractIntegrationTests
         await using var app = await BuildTestAppAsync(services =>
         {
             var fakeAuthApplicationService = new FakeAuthApplicationService();
-            services.AddSingleton<IAuthAccessApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthRegistrationApplicationService>(fakeAuthApplicationService);
-            services.AddSingleton<IAuthPasswordApplicationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthAccessService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthRegistrationService>(fakeAuthApplicationService);
+            services.AddSingleton<IAuthPasswordService>(fakeAuthApplicationService);
             services.AddSingleton<IDataPortabilityApplicationService>(new FakeDataPortabilityApplicationService());
             services.AddSingleton<IOfxImportService>(new FakeOfxImportService
             {
@@ -387,7 +387,7 @@ public class ApiErrorContractIntegrationTests
             Task.FromResult(new CheckAvailabilityResponse(false, false));
     }
 
-    private sealed class FakeAuthApplicationService : IAuthAccessApplicationService, IAuthRegistrationApplicationService, IAuthPasswordApplicationService
+    private sealed class FakeAuthApplicationService : IAuthAccessService, IAuthRegistrationService, IAuthPasswordService
     {
         public Func<RegisterUserRequest, CancellationToken, Task<RegisteredUserResponse>>? OnRegisterAsync { get; init; }
         public Func<LoginRequest, string?, string?, CancellationToken, Task<AuthResponse>>? OnLoginAsync { get; init; }

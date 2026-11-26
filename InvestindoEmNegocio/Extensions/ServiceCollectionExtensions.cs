@@ -126,14 +126,18 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddAppOptions(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        // Módulos desligados no lançamento (DEC-1). Nome desconhecido derruba a subida: um erro de
+        // digitação deixaria o módulo ligado sem ninguém perceber.
+        services.AddOptions<ModulesOptions>()
+            .Bind(configuration.GetSection(ModulesOptions.SectionName))
+            .Validate(o => o.IsValid(out _), $"Modules:Disabled contém módulo desconhecido. Válidos: {string.Join(", ", InvestindoEmNegocio.Domain.Security.AppModules.FeaturesByModule.Keys)}.")
+            .ValidateOnStart();
         services.Configure<DataPortabilityOptions>(configuration.GetSection("DataPortability"));
-        services.Configure<B3ApiOptions>(configuration.GetSection("B3Api"));
         services.Configure<MarketDataOptions>(configuration.GetSection(MarketDataOptions.SectionName));
         services.Configure<PasswordResetOptions>(configuration.GetSection(PasswordResetOptions.SectionName));
         services.Configure<EmailConfirmationOptions>(configuration.GetSection(EmailConfirmationOptions.SectionName));
         services.Configure<SmtpEmailOptions>(configuration.GetSection(SmtpEmailOptions.SectionName));
         services.Configure<RobotsOptions>(configuration.GetSection(RobotsOptions.SectionName));
-        services.Configure<StripeOptions>(configuration.GetSection(StripeOptions.SectionName));
         services.Configure<MercadoPagoOptions>(configuration.GetSection(MercadoPagoOptions.SectionName));
         services.Configure<BillingOptions>(configuration.GetSection(BillingOptions.SectionName));
         services.Configure<AnthropicOptions>(configuration.GetSection(AnthropicOptions.SectionName));
@@ -221,14 +225,6 @@ public static class ServiceCollectionExtensions
                 limiterOptions.Window = TimeSpan.FromMinutes(1);
                 limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
                 limiterOptions.QueueLimit = 2;
-            });
-
-            options.AddFixedWindowLimiter("stripe-webhook", limiterOptions =>
-            {
-                limiterOptions.PermitLimit = 200;
-                limiterOptions.Window = TimeSpan.FromMinutes(1);
-                limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                limiterOptions.QueueLimit = 0;
             });
 
             options.AddFixedWindowLimiter("mercadopago-webhook", limiterOptions =>
@@ -344,10 +340,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuthAvailabilityService, AuthAvailabilityService>();
         services.AddScoped<IAuthAccessService, AuthAccessService>();
         services.AddScoped<IAuthPasswordService, AuthPasswordService>();
-        services.AddScoped<IAuthService, AuthService>();
-        services.AddScoped<IAuthRegistrationApplicationService, AuthRegistrationApplicationService>();
-        services.AddScoped<IAuthAccessApplicationService, AuthAccessApplicationService>();
-        services.AddScoped<IAuthPasswordApplicationService, AuthPasswordApplicationService>();
         services.AddScoped<IEmailConfirmationApplicationService, EmailConfirmationApplicationService>();
         services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddScoped<IImportIdentityEngine, ImportIdentityEngine>();
@@ -394,7 +386,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAiFinancialHealthService, AiFinancialHealthService>();
         services.AddScoped<IUserAccountBootstrapService, UserAccountBootstrapService>();
         services.AddScoped<ISpaceBootstrapService, SpaceBootstrapService>();
-        services.AddScoped<ISpaceService, SpaceService>();
         services.AddScoped<IOfxImportService, OfxImportService>();
         services.AddScoped<ICsvImportService, CsvImportService>();
         services.AddScoped<ICategoriesService, CategoriesService>();
@@ -419,16 +410,15 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IPasswordResetService, PasswordResetService>();
         services.AddScoped<IEmailConfirmationService, EmailConfirmationService>();
         services.AddScoped<IBillingNotificationService, BillingNotificationService>();
-        services.AddScoped<IStripeBillingGateway, StripeBillingGateway>();
-        // IPaymentProvider aponta para Stripe por padrão — assinaturas Mercado Pago serão
-        // resolvidas por subscription.Provider quando o roteamento de checkout for implementado.
-        services.AddScoped<IPaymentProvider, StripeBillingGateway>();
+        services.AddScoped<IOpenObligationsReader, OpenObligationsReader>();
         services.AddHttpClient<MercadoPagoBillingGateway>((sp, client) =>
         {
             var mpOptions = sp.GetRequiredService<IOptions<MercadoPagoOptions>>().Value;
             client.BaseAddress = new Uri(mpOptions.ApiBaseUrl);
         });
         services.AddScoped<IMercadoPagoBillingGateway>(sp => sp.GetRequiredService<MercadoPagoBillingGateway>());
+        // Único gateway desde 2026-11-23 (DEC-2): reconciliação de assinatura (sync, robô) usa o MP.
+        services.AddScoped<IPaymentProvider>(sp => sp.GetRequiredService<MercadoPagoBillingGateway>());
         services.AddHttpClient<AnthropicClient>((sp, client) =>
         {
             var anthropicOptions = sp.GetRequiredService<IOptions<AnthropicOptions>>().Value;
@@ -436,13 +426,10 @@ public static class ServiceCollectionExtensions
             client.Timeout = TimeSpan.FromSeconds(30);
         });
         services.AddScoped<IAnthropicClient>(sp => sp.GetRequiredService<AnthropicClient>());
-        services.AddScoped<IPaymentProviderResolver, PaymentProviderResolver>();
         services.AddScoped<IBillingCheckoutCommandService, BillingCheckoutCommandService>();
         services.AddScoped<IBillingCheckoutQueryService, BillingCheckoutQueryService>();
         services.AddScoped<IBillingPortalService, BillingPortalService>();
         services.AddScoped<IBillingSubscriptionSyncService, BillingSubscriptionSyncService>();
-        services.AddScoped<IStripeBillingWebhookProcessor, StripeBillingWebhookProcessor>();
-        services.AddScoped<IStripeBillingWebhookService, StripeBillingWebhookService>();
         services.AddScoped<IMercadoPagoBillingWebhookService, MercadoPagoBillingWebhookService>();
         services.AddScoped<ISubscriptionCatalogService, SubscriptionCatalogService>();
         services.AddScoped<ISubscriptionManagementService, SubscriptionManagementService>();
@@ -497,22 +484,6 @@ public static class ServiceCollectionExtensions
             baseDelay: TimeSpan.FromMilliseconds(250),
             breakerHandledEventsAllowedBeforeBreaking: 5,
             breakerDuration: TimeSpan.FromSeconds(30));
-
-        services.AddHttpClient<IB3Connector, B3ApiClient>((sp, client) =>
-        {
-            var opts = sp.GetRequiredService<IOptions<B3ApiOptions>>().Value;
-            if (!string.IsNullOrWhiteSpace(opts.BaseUrl))
-                client.BaseAddress = new Uri(opts.BaseUrl);
-
-            client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds <= 0 ? 30 : opts.TimeoutSeconds);
-        })
-        .AddExternalApiResilience(
-            timeoutPerTry: TimeSpan.FromSeconds(12),
-            retryCount: 3,
-            baseDelay: TimeSpan.FromMilliseconds(300),
-            breakerHandledEventsAllowedBeforeBreaking: 4,
-            breakerDuration: TimeSpan.FromSeconds(45));
-        services.AddScoped<IB3SyncService, B3SyncService>();
         services.AddScoped<IDataPortabilityExportService, DataPortabilityExportService>();
         services.AddScoped<IDataPortabilityImportService, DataPortabilityImportService>();
         services.AddScoped<IDataPortabilityService, DataPortabilityService>();
