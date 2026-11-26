@@ -2,12 +2,16 @@ using InvestindoEmNegocio.Domain.Common;
 
 namespace InvestindoEmNegocio.Domain.Entities;
 
+/// <summary>
+/// Partição técnica dos dados financeiros. Desde 2026-11-23 (DEC-3) cada usuário tem um único
+/// espaço, o padrão, criado no cadastro e invisível na interface. A funcionalidade de vários
+/// espaços com senha foi removida; Família/CNPJ serão um projeto próprio.
+/// </summary>
 public class Space : ISoftDeletable
 {
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid UserId { get; private set; }
     public string Name { get; private set; } = string.Empty;
-    public string? PasswordHash { get; private set; }
     public bool IsDefault { get; private set; }
     public DateTime CreatedAt { get; private set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; private set; } = DateTime.UtcNow;
@@ -15,15 +19,12 @@ public class Space : ISoftDeletable
 
     private Space() { }
 
-    public Space(Guid userId, string name, bool isDefault = false, string? passwordHash = null)
+    public Space(Guid userId, string name, bool isDefault = false)
     {
         UserId = userId;
         Rename(name);
         IsDefault = isDefault;
-        PasswordHash = string.IsNullOrWhiteSpace(passwordHash) ? null : passwordHash;
     }
-
-    public bool HasPassword => !string.IsNullOrEmpty(PasswordHash);
 
     public void Rename(string name)
     {
@@ -32,11 +33,6 @@ public class Space : ISoftDeletable
         UpdatedAt = DateTime.UtcNow;
     }
 
-    public void SetPasswordHash(string? passwordHash)
-    {
-        PasswordHash = string.IsNullOrWhiteSpace(passwordHash) ? null : passwordHash;
-        UpdatedAt = DateTime.UtcNow;
-    }
 
     public void MarkDeleted(DateTime nowUtc)
     {

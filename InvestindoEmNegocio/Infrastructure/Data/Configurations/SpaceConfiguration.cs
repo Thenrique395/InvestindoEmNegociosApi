@@ -16,9 +16,6 @@ public class SpaceConfiguration : IEntityTypeConfiguration<Space>
             .HasMaxLength(120)
             .IsRequired();
 
-        builder.Property(s => s.PasswordHash)
-            .HasMaxLength(200);
-
         builder.Property(s => s.IsDefault)
             .IsRequired();
 
