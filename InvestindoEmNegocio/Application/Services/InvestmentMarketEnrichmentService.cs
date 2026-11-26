@@ -1,13 +1,18 @@
 using InvestindoEmNegocio.Application.DTOs;
 using InvestindoEmNegocio.Application.Interfaces;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace InvestindoEmNegocio.Application.Services;
 
 public class InvestmentMarketEnrichmentService(
     IMarketDataService marketDataService,
-    ILogger<InvestmentMarketEnrichmentService> logger) : IInvestmentMarketEnrichmentService
+    ILogger<InvestmentMarketEnrichmentService> logger,
+    IOptions<DailyMarketDataOptions>? dailyOptions = null) : IInvestmentMarketEnrichmentService
 {
+    private string? ResolveSymbol(InvestmentPositionDto item) =>
+        (dailyOptions?.Value ?? new DailyMarketDataOptions()).Resolve(item.Asset, item.Type, item.Currency)?.Symbol;
+
     private readonly ILogger<InvestmentMarketEnrichmentService> _logger = logger;
 
     public async Task<List<InvestmentPositionDto>> EnrichWithMarketAsync(List<InvestmentPositionDto> items, CancellationToken cancellationToken = default)
@@ -15,7 +20,7 @@ public class InvestmentMarketEnrichmentService(
         if (items.Count == 0) return items;
 
         var symbols = items
-            .Select(i => InvestmentsShared.ExtractTicker(i.Asset))
+            .Select(i => ResolveSymbol(i))
             .Where(s => !string.IsNullOrWhiteSpace(s))
             .Select(s => s!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -38,8 +43,9 @@ public class InvestmentMarketEnrichmentService(
 
         return items.Select(item =>
         {
-            var symbol = InvestmentsShared.ExtractTicker(item.Asset);
-            if (string.IsNullOrWhiteSpace(symbol) || !snapshots.TryGetValue(symbol, out var snap))
+            var symbol = ResolveSymbol(item);
+            if (string.IsNullOrWhiteSpace(symbol) || !snapshots.TryGetValue(symbol, out var snap)
+                || !string.Equals(item.Currency, snap.Currency, StringComparison.OrdinalIgnoreCase))
                 return item;
 
             return item with
@@ -50,7 +56,8 @@ public class InvestmentMarketEnrichmentService(
                 MarketName = snap.Name,
                 MarketLogoUrl = snap.LogoUrl,
                 MarketSource = snap.Source,
-                MarketProvider = snap.ProviderLabel
+                MarketProvider = snap.ProviderLabel,
+                MarketAsOf = snap.LastUpdatedUtc.HasValue ? DateOnly.FromDateTime(snap.LastUpdatedUtc.Value.UtcDateTime) : null
             };
         }).ToList();
     }

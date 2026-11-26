@@ -133,6 +133,20 @@ public static class ServiceCollectionExtensions
             .Validate(o => o.IsValid(out _), $"Modules:Disabled contém módulo desconhecido. Válidos: {string.Join(", ", InvestindoEmNegocio.Domain.Security.AppModules.FeaturesByModule.Keys)}.")
             .ValidateOnStart();
         services.Configure<DataPortabilityOptions>(configuration.GetSection("DataPortability"));
+        services.AddOptions<DailyMarketDataOptions>()
+            .Bind(configuration.GetSection(DailyMarketDataOptions.SectionName))
+            .Validate(o => o.Instruments.All(i => !string.IsNullOrWhiteSpace(i.Asset) && i.Asset.Length <= 200
+                && !string.IsNullOrWhiteSpace(i.Symbol) && i.Symbol.Length <= 200
+                && !string.IsNullOrWhiteSpace(i.ExternalId) && i.Currency.Length is >= 3 and <= 10
+                && new[] { "b3", "cvm", "treasury", "crypto" }.Contains(i.Source)), "Mapeamento de cotação diária inválido.")
+            .Validate(o => o.Instruments.GroupBy(i => i.Symbol.Trim().ToUpperInvariant()).All(g =>
+                g.Select(i => (i.Source, i.ExternalId, i.Currency)).Distinct().Count() == 1), "Símbolo diário com fontes ou moedas conflitantes.")
+            .Validate(o => o.Instruments.GroupBy(i => (i.Asset.Trim().ToUpperInvariant(), i.Currency)).All(g => g.Count() == 1),
+                "Ativo diário com mapeamentos duplicados.")
+            .Validate(o => o.Instruments.GroupBy(i => (i.Source, i.ExternalId)).All(g =>
+                g.Select(i => i.Symbol.Trim().ToUpperInvariant()).Distinct().Count() == 1), "Instrumento externo com símbolos conflitantes.")
+            .ValidateOnStart();
+        services.AddSingleton<TimeProvider>(TimeProvider.System);
         services.Configure<MarketDataOptions>(configuration.GetSection(MarketDataOptions.SectionName));
         services.Configure<PasswordResetOptions>(configuration.GetSection(PasswordResetOptions.SectionName));
         services.Configure<EmailConfirmationOptions>(configuration.GetSection(EmailConfirmationOptions.SectionName));
@@ -345,6 +359,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IImportIdentityEngine, ImportIdentityEngine>();
         services.AddScoped<IBankStatementImportEngine, BankStatementImportEngine>();
         services.AddScoped<IMonthlyBudgetRepository, MonthlyBudgetRepository>();
+        services.AddScoped<IRobotTask, DailyMarketPriceRobotTask>();
         services.AddScoped<IRobotTask, ReminderRobotTask>();
         services.AddScoped<IRobotTask, SubscriptionExpirationRobotTask>();
         services.AddScoped<IRobotTask, MonthlySnapshotRobotTask>();
@@ -454,6 +469,17 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMarketDataService, MarketDataService>();
         services.AddScoped<IMarketDataProvider, FreeMarketDataProvider>();
         services.AddScoped<IMarketDataProvider, B3MarketDataProvider>();
+        services.AddScoped<IMarketDataProvider, DailyMarketDataProvider>();
+        services.AddScoped<IDailyMarketPriceRepository, DailyMarketPriceRepository>();
+        services.AddScoped<IDailyMarketDataSource, B3DailyMarketDataSource>();
+        services.AddScoped<IDailyMarketDataSource, CvmDailyMarketDataSource>();
+        services.AddScoped<IDailyMarketDataSource, TreasuryDailyMarketDataSource>();
+        services.AddScoped<IDailyMarketDataSource, CryptoDailyMarketDataSource>();
+        services.AddHttpClient("MarketDaily", client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(2);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("InvestindoEmNegocio/1.0 (+daily-market-data)");
+        });
         services.AddScoped<IAvatarStorageService, AvatarStorageService>();
         services.AddScoped<IReceiptStorageService, ReceiptStorageService>();
         services.AddScoped<IReceiptAccessService, ReceiptAccessService>();

@@ -469,6 +469,37 @@ namespace InvestindoEmNegocio.Migrations
                     b.ToTable("categories", (string)null);
                 });
 
+            modelBuilder.Entity("InvestindoEmNegocio.Domain.Entities.DailyMarketPrice", b =>
+                {
+                    b.Property<string>("Symbol")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Close")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)");
+
+                    b.Property<DateTime>("CollectedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Symbol", "Date");
+
+                    b.ToTable("daily_market_prices", (string)null);
+                });
+
             modelBuilder.Entity("InvestindoEmNegocio.Domain.Entities.EmailConfirmationToken", b =>
                 {
                     b.Property<Guid>("Id")

@@ -20,4 +20,5 @@ public record InvestmentPositionDto(
     string? MarketName = null,
     string? MarketLogoUrl = null,
     string? MarketSource = null,
-    string? MarketProvider = null);
+    string? MarketProvider = null,
+    DateOnly? MarketAsOf = null);

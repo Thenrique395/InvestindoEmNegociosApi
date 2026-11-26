@@ -30,6 +30,7 @@ public class InvestDbContext(DbContextOptions<InvestDbContext> options) : DbCont
     public DbSet<GoalContribution> GoalContributions => Set<GoalContribution>();
     public DbSet<InvestmentGoal> InvestmentGoals => Set<InvestmentGoal>();
     public DbSet<InvestmentAllocationTarget> InvestmentAllocationTargets => Set<InvestmentAllocationTarget>();
+    public DbSet<DailyMarketPrice> DailyMarketPrices => Set<DailyMarketPrice>();
     public DbSet<InvestmentPosition> InvestmentPositions => Set<InvestmentPosition>();
     public DbSet<InvestmentMovement> InvestmentMovements => Set<InvestmentMovement>();
     public DbSet<LoanContract> LoanContracts => Set<LoanContract>();

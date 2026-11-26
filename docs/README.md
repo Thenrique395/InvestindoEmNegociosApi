@@ -121,6 +121,10 @@ Regra:
   - usar para backlog de e-mails/notificações de billing por evento de assinatura, com status atual de implementação
   - direção de produto (tom, janela de recuperação, downgrade) continua em [regras-de-negocio.md](</Users/henriquesantos/Documents/my second brain/Investindo em Negocio/Documentacao/01-produto/regras/regras-de-negocio.md>) e [03-decisoes/](</Users/henriquesantos/Documents/my second brain/Investindo em Negocio/Documentacao/03-decisoes>)
 
+### Cotações diárias
+
+- [DAILY_MARKET_DATA.md](./DAILY_MARKET_DATA.md): fontes, identificadores, configuração do robô, persistência, contrato de datas, evidências e limites de cobertura.
+
 ### Schema e persistência versionada
 
 - o schema versionado do backend são as migrations EF em `InvestindoEmNegocio/Migrations/`
