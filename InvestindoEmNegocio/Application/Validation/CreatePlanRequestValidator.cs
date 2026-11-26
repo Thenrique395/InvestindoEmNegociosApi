@@ -45,5 +45,20 @@ public sealed class CreatePlanRequestValidator : AbstractValidator<CreatePlanReq
         RuleFor(x => x.InstallmentsCount)
             .Null().WithMessage("Plano recorrente não aceita quantidade de parcelas.")
             .When(x => x.Schedule == ScheduleType.Recurring);
+
+        RuleFor(x => x.TotalAmount)
+            .Null().WithMessage("Valor total só é aceito em compra parcelada.")
+            .When(x => x.Schedule != ScheduleType.Installments);
+
+        RuleFor(x => x.TotalAmount!.Value)
+            .GreaterThan(0m).WithMessage("Valor total deve ser maior que zero.")
+            .LessThanOrEqualTo(MoneyLimits.MaxAmount).WithMessage("Valor total é alto demais.")
+            .Must(v => decimal.Round(v, 2) == v).WithMessage("Valor total deve ter no máximo 2 casas decimais.")
+            .When(x => x.TotalAmount.HasValue);
+
+        RuleFor(x => x)
+            .Must(x => x.TotalAmount!.Value * 100 >= x.InstallmentsCount!.Value)
+            .WithMessage("Valor total é pequeno demais para essa quantidade de parcelas.")
+            .When(x => x.TotalAmount.HasValue && x.TotalAmount > 0 && x.InstallmentsCount is >= 2);
     }
 }

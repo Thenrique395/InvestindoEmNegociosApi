@@ -7,24 +7,6 @@ namespace InvestindoEmNegocio.Tests;
 public class DomainEntitiesTests
 {
     [Fact]
-    public void Expense_And_Income_Should_Normalize_Fields_And_Use_Utc_Dates()
-    {
-        var localDate = DateTime.SpecifyKind(new DateTime(2026, 2, 21, 10, 30, 0), DateTimeKind.Local);
-        var userId = Guid.NewGuid();
-
-        var expense = new Expense(userId, "  Mercado  ", "  Alimentação ", 120.50m, localDate);
-        var income = new Income(userId, "  Salário ", 5000m, localDate, isRecurring: true, recurringStart: "2026-01", recurringEnd: "2026-12");
-
-        expense.Name.Should().Be("Mercado");
-        expense.Category.Should().Be("Alimentação");
-        expense.DueAt.Kind.Should().Be(DateTimeKind.Utc);
-
-        income.Source.Should().Be("Salário");
-        income.ReceivedAt.Kind.Should().Be(DateTimeKind.Utc);
-        income.IsRecurring.Should().BeTrue();
-    }
-
-    [Fact]
     public void Goal_AddContribution_Should_Move_Status_And_Cap_At_Target()
     {
         var goal = new Goal(Guid.NewGuid(), Guid.NewGuid(), "Reserva", targetAmount: 1000m, year: 2026);

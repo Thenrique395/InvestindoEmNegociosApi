@@ -8,8 +8,7 @@ namespace InvestindoEmNegocio.Application.Services;
 public sealed class CashflowProjectionEngine(
     IAccountRepository accountRepository,
     IAccountTransactionRepository accountTransactionRepository,
-    IMoneyInstallmentRepository moneyInstallmentRepository,
-    ILoanInstallmentRepository loanInstallmentRepository) : ICashflowProjectionEngine
+    IOpenObligationsReader openObligations) : ICashflowProjectionEngine
 {
     public async Task<CashflowProjectionResponse> ProjectAsync(
         Guid userId,
@@ -29,36 +28,17 @@ public sealed class CashflowProjectionEngine(
             openingBalance += account.InitialBalance + net;
         }
 
-        var expenses = await moneyInstallmentRepository.ListByUserAsync(
-            userId,
-            null,
-            null,
-            periodEnd,
-            MoneyType.Expense,
-            cancellationToken);
-        var incomes = await moneyInstallmentRepository.ListByUserAsync(
-            userId,
-            InstallmentStatus.Open,
-            null,
-            periodEnd,
-            MoneyType.Income,
-            cancellationToken);
-        var loanExpenses = await loanInstallmentRepository.ListByUserAsync(userId, cancellationToken) ?? [];
+        // Regra única (COR-5): em aberto, parcial e antecipada pelo saldo que falta, empréstimos
+        // incluídos, tudo até o fim do período. Atrasado entra no primeiro dia da projeção.
+        var expenses = await openObligations.ListAsync(userId, MoneyType.Expense, periodEnd, includeLoans: true, cancellationToken);
+        var incomes = await openObligations.ListAsync(userId, MoneyType.Income, periodEnd, cancellationToken: cancellationToken);
 
         var expensesByDay = expenses
-            .Where(IsOpenExpense)
             .Select(item => new
             {
                 EffectiveDate = item.DueDate < anchorDate ? anchorDate : item.DueDate,
                 item.Amount
             })
-            .Concat(loanExpenses
-                .Where(x => x.Status == LoanInstallmentStatus.Open && x.DueDate <= periodEnd)
-                .Select(x => new
-                {
-                    EffectiveDate = x.DueDate < anchorDate ? anchorDate : x.DueDate,
-                    Amount = x.TotalAmount
-                }))
             .GroupBy(x => x.EffectiveDate)
             .ToDictionary(g => g.Key, g => new { Amount = g.Sum(x => x.Amount), Count = g.Count() });
 
@@ -121,10 +101,6 @@ public sealed class CashflowProjectionEngine(
             points);
     }
 
-    private static bool IsOpenExpense(Domain.Entities.MoneyInstallment item)
-    {
-        return item.Status is InstallmentStatus.Open or InstallmentStatus.PartiallyPaid;
-    }
 
     private static string NormalizeProjectionPeriod(string? period)
     {

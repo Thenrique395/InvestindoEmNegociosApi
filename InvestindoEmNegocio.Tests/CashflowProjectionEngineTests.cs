@@ -33,7 +33,7 @@ public class CashflowProjectionEngineTests
                 new MoneyInstallment(Guid.NewGuid(), userId, spaceId, 1, today.AddDays(-2), 300m),
                 new MoneyInstallment(Guid.NewGuid(), userId, spaceId, 2, today.AddDays(1), 900m)
             ]);
-        installmentRepository.Setup(x => x.ListByUserAsync(userId, InstallmentStatus.Open, null, It.IsAny<DateOnly?>(), MoneyType.Income, It.IsAny<CancellationToken>()))
+        installmentRepository.Setup(x => x.ListByUserAsync(userId, null, null, It.IsAny<DateOnly?>(), MoneyType.Income, It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new MoneyInstallment(Guid.NewGuid(), userId, spaceId, 1, today.AddDays(3), 500m)
             ]);
@@ -45,8 +45,7 @@ public class CashflowProjectionEngineTests
         var sut = new CashflowProjectionEngine(
             accountRepository.Object,
             transactionRepository.Object,
-            installmentRepository.Object,
-            loanInstallmentRepository.Object);
+            new OpenObligationsReader(installmentRepository.Object, Mock.Of<IMoneyPaymentRepository>(), loanInstallmentRepository.Object));
 
         var result = await sut.ProjectAsync(userId, "month", today);
 

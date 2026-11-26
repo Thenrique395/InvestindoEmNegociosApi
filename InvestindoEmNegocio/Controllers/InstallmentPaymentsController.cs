@@ -8,16 +8,21 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/installments/{id:guid}/payments")]
 [Route("api/v1/installments/{id:guid}/payments")]
 public class InstallmentPaymentsController(IInstallmentsService installmentsService) : AuthenticatedControllerBase
 {
     [HttpPost]
     [Authorize(Policy = AppAuthorizationPolicies.FeatureInstallmentsPay)]
-    public async Task<IActionResult> Pay(Guid id, [FromBody] PaymentRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Pay(
+        Guid id,
+        [FromBody] PaymentRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        var paid = await installmentsService.PayAsync(userId, id, request, cancellationToken);
+        // Mesmo padrão dos empréstimos: o header tem prioridade; cai para o do corpo se ausente.
+        var effective = string.IsNullOrWhiteSpace(idempotencyKey) ? request : request with { IdempotencyKey = idempotencyKey };
+        var paid = await installmentsService.PayAsync(userId, id, effective, cancellationToken);
         if (!paid) return NotFound();
         return Ok();
     }

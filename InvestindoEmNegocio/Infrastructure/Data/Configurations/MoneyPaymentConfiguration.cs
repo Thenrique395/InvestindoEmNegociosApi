@@ -31,9 +31,14 @@ public class MoneyPaymentConfiguration : IEntityTypeConfiguration<MoneyPayment>
 
         builder.Property(p => p.SpaceId).IsRequired();
 
+        builder.Property(p => p.IdempotencyKey).HasMaxLength(120);
+
         builder.HasIndex(p => new { p.UserId, p.PaidAt });
         builder.HasIndex(p => p.InstallmentId);
         builder.HasIndex(p => p.AccountId);
+        // Nulos não colidem (Postgres e SQLite tratam NULL como distinto), então pagamentos
+        // antigos e estornos sem chave convivem com a restrição.
+        builder.HasIndex(p => new { p.UserId, p.IdempotencyKey }).IsUnique();
 
         builder.HasOne<MoneyInstallment>()
             .WithMany()

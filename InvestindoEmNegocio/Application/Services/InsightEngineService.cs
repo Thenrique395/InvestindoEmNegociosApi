@@ -8,7 +8,7 @@ namespace InvestindoEmNegocio.Application.Services;
 public sealed class InsightEngineService(
     IRiskBotService riskBotService,
     ICashflowProjectionEngine cashflowProjectionEngine,
-    IMoneyInstallmentRepository moneyInstallmentRepository,
+    IOpenObligationsReader openObligations,
     IUserProfileRepository userProfileRepository) : IInsightEngineService
 {
     public async Task<InsightEngineResponse> BuildAsync(
@@ -21,22 +21,11 @@ public sealed class InsightEngineService(
         var projection = await cashflowProjectionEngine.ProjectAsync(userId, period, referenceDate, cancellationToken);
         var profile = await userProfileRepository.GetByUserIdAsync(userId, cancellationToken);
 
-        var expenses = await moneyInstallmentRepository.ListByUserAsync(
-            userId,
-            null,
-            projection.ProjectionStart,
-            projection.ProjectionEnd,
-            MoneyType.Expense,
-            cancellationToken);
-        var incomes = await moneyInstallmentRepository.ListByUserAsync(
-            userId,
-            InstallmentStatus.Open,
-            projection.ProjectionStart,
-            projection.ProjectionEnd,
-            MoneyType.Income,
-            cancellationToken);
-
-        var openExpenses = expenses.Where(i => i.Status is InstallmentStatus.Open or InstallmentStatus.PartiallyPaid).ToList();
+        // Mesma base da projeção e do risco (COR-5). Antes, o início do período cortava os
+        // atrasados de meses anteriores, então o insight dizia "sem atrasos" enquanto o risco
+        // apontava despesas vencidas.
+        var openExpenses = await openObligations.ListAsync(userId, MoneyType.Expense, projection.ProjectionEnd, includeLoans: true, cancellationToken);
+        var incomes = await openObligations.ListAsync(userId, MoneyType.Income, projection.ProjectionEnd, cancellationToken: cancellationToken);
         var overdueExpensesCount = openExpenses.Count(i => i.DueDate < projection.ReferenceDate);
         var overdueIncomesCount = incomes.Count(i => i.DueDate < projection.ReferenceDate);
         var dueSoonExpensesAmount = openExpenses

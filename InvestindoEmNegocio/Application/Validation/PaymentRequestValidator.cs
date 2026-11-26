@@ -18,6 +18,10 @@ public sealed class PaymentRequestValidator : AbstractValidator<PaymentRequest>
             .NotEmpty().WithMessage("Conta inválida.")
             .When(x => x.AccountId.HasValue);
 
+        RuleFor(x => x.IdempotencyKey)
+            .MaximumLength(120).WithMessage("Chave de idempotência deve ter no máximo 120 caracteres.")
+            .When(x => !string.IsNullOrWhiteSpace(x.IdempotencyKey));
+
         RuleFor(x => x.Note)
             .MaximumLength(500).WithMessage("Observação deve ter no máximo 500 caracteres.")
             .When(x => !string.IsNullOrWhiteSpace(x.Note));

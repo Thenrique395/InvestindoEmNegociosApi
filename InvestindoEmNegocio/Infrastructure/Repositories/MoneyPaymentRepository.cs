@@ -39,6 +39,11 @@ public class MoneyPaymentRepository(InvestDbContext context, ICurrentSpaceAccess
             .SumAsync(p => p.PaidAmount, cancellationToken);
     }
 
+    public async Task<MoneyPayment?> GetByIdempotencyKeyAsync(Guid userId, string idempotencyKey, CancellationToken cancellationToken = default)
+        => await context.MoneyPayments
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.UserId == userId && p.IdempotencyKey == idempotencyKey, cancellationToken);
+
     public async Task AddAsync(MoneyPayment payment, CancellationToken cancellationToken = default)
     {
         await context.MoneyPayments.AddAsync(payment, cancellationToken);

@@ -91,6 +91,149 @@ public class InstallmentsServiceTests
         installment.Status.Should().Be(InstallmentStatus.PartiallyPaid);
     }
 
+    // ---- COR-2: pagamento parcial e repetido ----
+
+    private static (Mock<IMoneyInstallmentRepository>, Mock<IMoneyPaymentRepository>, MoneyInstallment) ParcelaComPago(
+        Guid userId, decimal valor, decimal jaPago)
+    {
+        var installment = new MoneyInstallment(Guid.NewGuid(), userId, Guid.NewGuid(), 1, DateOnly.FromDateTime(DateTime.UtcNow.Date), valor);
+        var installmentRepository = new Mock<IMoneyInstallmentRepository>();
+        installmentRepository.Setup(x => x.GetByIdAsync(installment.Id, It.IsAny<CancellationToken>())).ReturnsAsync(installment);
+        var paymentRepository = new Mock<IMoneyPaymentRepository>();
+        paymentRepository.Setup(x => x.SumPaidAmountAsync(installment.Id, It.IsAny<CancellationToken>())).ReturnsAsync(jaPago);
+        return (installmentRepository, paymentRepository, installment);
+    }
+
+    [Fact]
+    public async Task PayAsync_PayRemaining_Should_Pay_Only_Open_Balance()
+    {
+        var userId = Guid.NewGuid();
+        var (installments, payments, installment) = ParcelaComPago(userId, 1000m, 400m);
+        MoneyPayment? gravado = null;
+        payments.Setup(x => x.AddAsync(It.IsAny<MoneyPayment>(), It.IsAny<CancellationToken>()))
+            .Callback<MoneyPayment, CancellationToken>((p, _) => gravado = p)
+            .Returns(Task.CompletedTask);
+        var sut = BuildSut(installmentRepository: installments, paymentRepository: payments);
+
+        // O front manda o valor cheio da parcela; com PayRemaining, vale o saldo.
+        var result = await sut.PayAsync(userId, installment.Id, new PaymentRequest(DateTime.UtcNow, 1000m, PayRemaining: true));
+
+        result.Should().BeTrue();
+        gravado!.PaidAmount.Should().Be(600m, "1.000 com 400 já pagos baixa só 600");
+        installment.Status.Should().Be(InstallmentStatus.Paid);
+    }
+
+    [Fact]
+    public async Task PayAsync_Should_Reject_When_Installment_Is_Already_Paid()
+    {
+        var userId = Guid.NewGuid();
+        var (installments, payments, installment) = ParcelaComPago(userId, 1000m, 1000m);
+        var sut = BuildSut(installmentRepository: installments, paymentRepository: payments);
+
+        var act = async () => await sut.PayAsync(userId, installment.Id, new PaymentRequest(DateTime.UtcNow, 1000m, PayRemaining: true));
+
+        (await act.Should().ThrowAsync<AppProblemException>())
+            .Which.StatusCode.Should().Be(409);
+        payments.Verify(x => x.AddAsync(It.IsAny<MoneyPayment>(), It.IsAny<CancellationToken>()), Times.Never,
+            "repetir o pagamento não pode gerar pagamento nem débito em dobro");
+    }
+
+    [Fact]
+    public async Task PayAsync_Explicit_Amount_Should_Keep_User_Value_When_Not_PayRemaining()
+    {
+        // Pagamento com valor informado (ex.: com juros) continua aceito enquanto há saldo.
+        var userId = Guid.NewGuid();
+        var (installments, payments, installment) = ParcelaComPago(userId, 100m, 0m);
+        MoneyPayment? gravado = null;
+        payments.Setup(x => x.AddAsync(It.IsAny<MoneyPayment>(), It.IsAny<CancellationToken>()))
+            .Callback<MoneyPayment, CancellationToken>((p, _) => gravado = p)
+            .Returns(Task.CompletedTask);
+        var sut = BuildSut(installmentRepository: installments, paymentRepository: payments);
+
+        await sut.PayAsync(userId, installment.Id, new PaymentRequest(DateTime.UtcNow, 105m));
+
+        gravado!.PaidAmount.Should().Be(105m);
+        installment.Status.Should().Be(InstallmentStatus.Paid);
+    }
+
+    [Fact]
+    public async Task PayAsync_Should_Accept_New_Payment_After_Reversal()
+    {
+        // Pago 100 e estornado (-100): o líquido volta a 0 e a parcela aceita nova baixa.
+        var userId = Guid.NewGuid();
+        var (installments, payments, installment) = ParcelaComPago(userId, 100m, 0m);
+        var sut = BuildSut(installmentRepository: installments, paymentRepository: payments);
+
+        var result = await sut.PayAsync(userId, installment.Id, new PaymentRequest(DateTime.UtcNow, 100m, PayRemaining: true));
+
+        result.Should().BeTrue();
+    }
+
+    // ---- COR-2b: idempotência ----
+
+    [Fact]
+    public async Task PayAsync_Same_Key_Should_Replay_Without_New_Payment()
+    {
+        var userId = Guid.NewGuid();
+        // Parcela já quitada pela 1ª requisição: a repetição com a mesma chave é sucesso, não 409.
+        var (installments, payments, installment) = ParcelaComPago(userId, 100m, 100m);
+        var anterior = new MoneyPayment(installment.Id, userId, installment.SpaceId, DateTime.UtcNow, 100m, idempotencyKey: "k-1");
+        payments.Setup(x => x.GetByIdempotencyKeyAsync(userId, "k-1", It.IsAny<CancellationToken>())).ReturnsAsync(anterior);
+        var sut = BuildSut(installmentRepository: installments, paymentRepository: payments);
+
+        var result = await sut.PayAsync(userId, installment.Id, new PaymentRequest(DateTime.UtcNow, 100m, PayRemaining: true, IdempotencyKey: "k-1"));
+
+        result.Should().BeTrue();
+        payments.Verify(x => x.AddAsync(It.IsAny<MoneyPayment>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PayAsync_Key_From_Another_Installment_Should_Conflict()
+    {
+        var userId = Guid.NewGuid();
+        var (installments, payments, installment) = ParcelaComPago(userId, 100m, 0m);
+        var deOutraParcela = new MoneyPayment(Guid.NewGuid(), userId, installment.SpaceId, DateTime.UtcNow, 50m, idempotencyKey: "k-2");
+        payments.Setup(x => x.GetByIdempotencyKeyAsync(userId, "k-2", It.IsAny<CancellationToken>())).ReturnsAsync(deOutraParcela);
+        var sut = BuildSut(installmentRepository: installments, paymentRepository: payments);
+
+        var act = async () => await sut.PayAsync(userId, installment.Id, new PaymentRequest(DateTime.UtcNow, 100m, IdempotencyKey: "k-2"));
+
+        (await act.Should().ThrowAsync<AppProblemException>()).Which.StatusCode.Should().Be(409);
+    }
+
+    [Fact]
+    public async Task PayAsync_Race_On_Same_Key_Should_Return_Winner_Instead_Of_Error()
+    {
+        var userId = Guid.NewGuid();
+        var (installments, payments, installment) = ParcelaComPago(userId, 100m, 0m);
+        var vencedor = new MoneyPayment(installment.Id, userId, installment.SpaceId, DateTime.UtcNow, 100m, idempotencyKey: "k-3");
+        // 1ª consulta (antes de gravar): ninguém tem a chave. 2ª (depois da colisão): o vencedor.
+        payments.SetupSequence(x => x.GetByIdempotencyKeyAsync(userId, "k-3", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MoneyPayment?)null)
+            .ReturnsAsync(vencedor);
+        payments.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Microsoft.EntityFrameworkCore.DbUpdateException("unique violation"));
+        var sut = BuildSut(installmentRepository: installments, paymentRepository: payments);
+
+        var result = await sut.PayAsync(userId, installment.Id, new PaymentRequest(DateTime.UtcNow, 100m, PayRemaining: true, IdempotencyKey: "k-3"));
+
+        result.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task PayAsync_Without_Key_Should_Not_Swallow_Database_Errors()
+    {
+        var userId = Guid.NewGuid();
+        var (installments, payments, installment) = ParcelaComPago(userId, 100m, 0m);
+        payments.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Microsoft.EntityFrameworkCore.DbUpdateException("falha"));
+        var sut = BuildSut(installmentRepository: installments, paymentRepository: payments);
+
+        var act = async () => await sut.PayAsync(userId, installment.Id, new PaymentRequest(DateTime.UtcNow, 100m));
+
+        await act.Should().ThrowAsync<Microsoft.EntityFrameworkCore.DbUpdateException>();
+    }
+
     [Fact]
     public async Task AnticipateAsync_Should_Throw_When_Installment_Is_Current_Month()
     {

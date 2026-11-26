@@ -51,12 +51,12 @@ public class InsightEngineServiceTests
         projectionEngine.Setup(x => x.ProjectAsync(userId, "month", It.IsAny<DateOnly?>(), It.IsAny<CancellationToken>())).ReturnsAsync(projection);
 
         var installmentRepository = new Mock<IMoneyInstallmentRepository>();
-        installmentRepository.Setup(x => x.ListByUserAsync(userId, null, projection.ProjectionStart, projection.ProjectionEnd, MoneyType.Expense, It.IsAny<CancellationToken>()))
+        installmentRepository.Setup(x => x.ListByUserAsync(userId, null, null, projection.ProjectionEnd, MoneyType.Expense, It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new MoneyInstallment(Guid.NewGuid(), userId, Guid.NewGuid(), 1, new DateOnly(2026, 3, 8), 200m),
                 new MoneyInstallment(Guid.NewGuid(), userId, Guid.NewGuid(), 2, new DateOnly(2026, 3, 11), 120m)
             ]);
-        installmentRepository.Setup(x => x.ListByUserAsync(userId, InstallmentStatus.Open, projection.ProjectionStart, projection.ProjectionEnd, MoneyType.Income, It.IsAny<CancellationToken>()))
+        installmentRepository.Setup(x => x.ListByUserAsync(userId, null, null, projection.ProjectionEnd, MoneyType.Income, It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new MoneyInstallment(Guid.NewGuid(), userId, Guid.NewGuid(), 1, new DateOnly(2026, 3, 15), 300m)
             ]);
@@ -64,7 +64,7 @@ public class InsightEngineServiceTests
         var profileRepository = new Mock<IUserProfileRepository>();
         profileRepository.Setup(x => x.GetByUserIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync((UserProfile?)null);
 
-        var sut = new InsightEngineService(riskBot.Object, projectionEngine.Object, installmentRepository.Object, profileRepository.Object);
+        var sut = new InsightEngineService(riskBot.Object, projectionEngine.Object, new OpenObligationsReader(installmentRepository.Object, Mock.Of<IMoneyPaymentRepository>(), Mock.Of<ILoanInstallmentRepository>()), profileRepository.Object);
 
         var result = await sut.BuildAsync(userId, "month", new DateOnly(2026, 3, 9));
 

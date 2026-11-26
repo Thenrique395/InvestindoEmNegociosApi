@@ -39,12 +39,12 @@ public class RiskBotServiceTests
                 new MoneyInstallment(Guid.NewGuid(), userId, spaceId, 1, new DateOnly(2026, 3, 8), 300m),
                 new MoneyInstallment(Guid.NewGuid(), userId, spaceId, 2, new DateOnly(2026, 3, 10), 200m)
             ]);
-        installmentRepository.Setup(x => x.ListByUserAsync(userId, InstallmentStatus.Open, null, projection.ProjectionEnd, MoneyType.Income, It.IsAny<CancellationToken>()))
+        installmentRepository.Setup(x => x.ListByUserAsync(userId, null, null, projection.ProjectionEnd, MoneyType.Income, It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new MoneyInstallment(Guid.NewGuid(), userId, spaceId, 1, new DateOnly(2026, 3, 15), 500m)
             ]);
 
-        var sut = new RiskBotService(installmentRepository.Object, projectionEngine.Object);
+        var sut = new RiskBotService(new OpenObligationsReader(installmentRepository.Object, Mock.Of<IMoneyPaymentRepository>(), Mock.Of<ILoanInstallmentRepository>()), projectionEngine.Object);
 
         var result = await sut.AssessAsync(userId, "month", new DateOnly(2026, 3, 9));
 

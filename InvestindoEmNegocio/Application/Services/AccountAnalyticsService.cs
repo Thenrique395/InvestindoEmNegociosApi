@@ -3,6 +3,7 @@ using InvestindoEmNegocio.Application.Interfaces;
 using InvestindoEmNegocio.Domain.Entities;
 using InvestindoEmNegocio.Domain.Enums;
 using InvestindoEmNegocio.Domain.Repositories;
+using InvestindoEmNegocio.Domain.Finance;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace InvestindoEmNegocio.Application.Services;
@@ -27,6 +28,9 @@ public class AccountAnalyticsService(
     ICurrentSpaceAccessor currentSpaceAccessor) : IAccountAnalyticsService
 {
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
+
+    // Mesma regra de "o que ainda é devido" da projeção, do risco e dos insights (COR-5).
+    private readonly OpenObligationsReader openObligations = new(moneyInstallmentRepository, moneyPaymentRepository, loanInstallmentRepository);
 
     private string CacheKey(Guid userId, string method, string? period = null, DateOnly? date = null, int? months = null)
     {
@@ -61,57 +65,23 @@ public class AccountAnalyticsService(
             activeAccountsBalance += account.InitialBalance + net;
         }
 
-        var pendingExpenses = await moneyInstallmentRepository.ListByUserAsync(
-            userId,
-            null,
-            periodStart,
-            periodEnd,
-            Domain.Enums.MoneyType.Expense,
-            cancellationToken);
-        var allIncomes = await moneyInstallmentRepository.ListByUserAsync(
-            userId,
-            null,
-            periodStart,
-            periodEnd,
-            Domain.Enums.MoneyType.Income,
-            cancellationToken);
-        var pendingLoanInstallments = await loanInstallmentRepository.ListByUserAsync(userId, cancellationToken) ?? [];
-
         /*
-         * Antecipada entra no comprometido.
-         *
-         * Antecipar só puxa a parcela para um mês anterior — não registra
-         * pagamento (MoneyInstallment.Anticipate) e ela continua podendo ser
-         * marcada como paga. Ou seja, o dinheiro ainda vai sair. Deixá-la de
-         * fora fazia o "Comprometido" e o "Saldo disponível" do dashboard
-         * mostrarem menos do que o usuário realmente deve no período.
+         * Regra única (COR-5, ver Domain.Finance.OpenObligations):
+         * - antecipada entra no comprometido (antecipar não paga, o dinheiro ainda vai sair);
+         * - parcial entra pelo que falta (o já pago já saiu do saldo da conta);
+         * - atrasado de mês anterior continua comprometido: antes, o início do período o cortava
+         *   e a dívida "sumia" do saldo disponível quando o mês virava.
          */
-        var openExpenseItems = pendingExpenses
-            .Where(i => i.Status is InstallmentStatus.Open
-                     or InstallmentStatus.PartiallyPaid
-                     or InstallmentStatus.Anticipated)
-            .ToList();
+        var openExpenseItems = await openObligations.ListAsync(userId, Domain.Enums.MoneyType.Expense, periodEnd, includeLoans: true, cancellationToken);
+        var pendingIncomes = await openObligations.ListAsync(userId, Domain.Enums.MoneyType.Income, periodEnd, cancellationToken: cancellationToken);
 
-        // Mesma regra do outro lado: receita antecipada ainda não entrou.
-        var pendingIncomes = allIncomes
-            .Where(i => i.Status is InstallmentStatus.Open
-                     or InstallmentStatus.PartiallyPaid
-                     or InstallmentStatus.Anticipated)
-            .ToList();
-        var openLoanItems = pendingLoanInstallments
-            .Where(i => i.Status == LoanInstallmentStatus.Open && i.DueDate >= periodStart && i.DueDate <= periodEnd)
-            .ToList();
-
-        var pendingExpensesAmount = openExpenseItems.Sum(i => i.Amount) + openLoanItems.Sum(i => i.TotalAmount);
+        var pendingExpensesAmount = openExpenseItems.Sum(i => i.Amount);
         var pendingIncomesAmount = pendingIncomes.Sum(i => i.Amount);
-        var overdueExpensesAmount = openExpenseItems.Where(i => i.DueDate < today).Sum(i => i.Amount)
-            + openLoanItems.Where(i => i.DueDate < today).Sum(i => i.TotalAmount);
-        var overdueExpensesCount = openExpenseItems.Count(i => i.DueDate < today)
-            + openLoanItems.Count(i => i.DueDate < today);
+        var overdueExpensesAmount = openExpenseItems.Where(i => i.DueDate < today).Sum(i => i.Amount);
+        var overdueExpensesCount = openExpenseItems.Count(i => i.DueDate < today);
         var dueSoonExpensesAmount = openExpenseItems
             .Where(i => i.DueDate >= today && i.DueDate <= dueSoonLimit)
-            .Sum(i => i.Amount)
-            + openLoanItems.Where(i => i.DueDate >= today && i.DueDate <= dueSoonLimit).Sum(i => i.TotalAmount);
+            .Sum(i => i.Amount);
 
         var result = new RealAvailableBalanceResponse(
             normalizedPeriod,
@@ -120,7 +90,7 @@ public class AccountAnalyticsService(
             periodEnd,
             activeAccountsBalance,
             pendingExpensesAmount,
-            openExpenseItems.Count + openLoanItems.Count,
+            openExpenseItems.Count,
             pendingIncomesAmount,
             pendingIncomes.Count,
             activeAccountsBalance - pendingExpensesAmount,
@@ -577,7 +547,7 @@ public class AccountAnalyticsService(
             Domain.Enums.MoneyType.Expense,
             cancellationToken);
         var openInstallments = installments
-            .Where(i => i.Status is InstallmentStatus.Open or InstallmentStatus.PartiallyPaid)
+            .Where(i => OpenObligations.IsOutstanding(i.Status))
             .ToList();
 
         var plans = await moneyPlanRepository.ListByUserAsync(userId, Domain.Enums.MoneyType.Expense, cancellationToken);
@@ -627,7 +597,7 @@ public class AccountAnalyticsService(
             .ToList();
 
         debtItems.AddRange(loanInstallments
-            .Where(x => x.Status == LoanInstallmentStatus.Open)
+            .Where(OpenObligations.IsOutstanding)
             .Select(x =>
             {
                 var contract = loanContracts.FirstOrDefault(c => c.Id == x.ContractId);

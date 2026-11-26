@@ -6,7 +6,7 @@ using InvestindoEmNegocio.Domain.Repositories;
 namespace InvestindoEmNegocio.Application.Services;
 
 public sealed class RiskBotService(
-    IMoneyInstallmentRepository moneyInstallmentRepository,
+    IOpenObligationsReader openObligations,
     ICashflowProjectionEngine cashflowProjectionEngine) : IRiskBotService
 {
     public async Task<RiskBotAssessmentResponse> AssessAsync(
@@ -16,22 +16,11 @@ public sealed class RiskBotService(
         CancellationToken cancellationToken = default)
     {
         var projection = await cashflowProjectionEngine.ProjectAsync(userId, period, referenceDate, cancellationToken);
-        var expenses = await moneyInstallmentRepository.ListByUserAsync(
-            userId,
-            null,
-            null,
-            projection.ProjectionEnd,
-            MoneyType.Expense,
-            cancellationToken);
-        var incomes = await moneyInstallmentRepository.ListByUserAsync(
-            userId,
-            InstallmentStatus.Open,
-            null,
-            projection.ProjectionEnd,
-            MoneyType.Income,
-            cancellationToken);
+        // Mesma base da projeção (COR-5): sem isto, a cobertura ignorava empréstimos e contava
+        // parcial pelo valor cheio, divergindo do saldo projetado que ela mesma exibe.
+        var openExpenses = await openObligations.ListAsync(userId, MoneyType.Expense, projection.ProjectionEnd, includeLoans: true, cancellationToken);
+        var incomes = await openObligations.ListAsync(userId, MoneyType.Income, projection.ProjectionEnd, cancellationToken: cancellationToken);
 
-        var openExpenses = expenses.Where(i => i.Status is InstallmentStatus.Open or InstallmentStatus.PartiallyPaid).ToList();
         var overdueExpenses = openExpenses.Where(i => i.DueDate < projection.ReferenceDate).ToList();
         var overdueIncomes = incomes.Where(i => i.DueDate < projection.ReferenceDate).ToList();
         var dueSoonExpenses = openExpenses
@@ -147,10 +136,10 @@ public sealed class RiskBotService(
     }
 
     private static IReadOnlyList<RiskBotRecommendationResponse> BuildRecommendations(
-        IReadOnlyList<Domain.Entities.MoneyInstallment> overdueExpenses,
-        IReadOnlyList<Domain.Entities.MoneyInstallment> overdueIncomes,
-        IReadOnlyList<Domain.Entities.MoneyInstallment> dueSoonExpenses,
-        IReadOnlyList<Domain.Entities.MoneyInstallment> openIncomes)
+        IReadOnlyList<OpenObligation> overdueExpenses,
+        IReadOnlyList<OpenObligation> overdueIncomes,
+        IReadOnlyList<OpenObligation> dueSoonExpenses,
+        IReadOnlyList<OpenObligation> openIncomes)
     {
         var items = new List<RiskBotRecommendationResponse>();
 

@@ -1407,6 +1407,10 @@ namespace InvestindoEmNegocio.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<Guid>("InstallmentId")
                         .HasColumnType("uuid");
 
@@ -1438,6 +1442,9 @@ namespace InvestindoEmNegocio.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("InstallmentId");
+
+                    b.HasIndex("UserId", "IdempotencyKey")
+                        .IsUnique();
 
                     b.HasIndex("UserId", "PaidAt");
 
@@ -1942,10 +1949,6 @@ namespace InvestindoEmNegocio.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
-
-                    b.Property<string>("PasswordHash")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

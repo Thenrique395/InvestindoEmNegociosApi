@@ -2,6 +2,7 @@ using InvestindoEmNegocio.Application.DTOs;
 using InvestindoEmNegocio.Application.Interfaces;
 using InvestindoEmNegocio.Domain.Entities;
 using InvestindoEmNegocio.Domain.Enums;
+using InvestindoEmNegocio.Domain.Finance;
 using InvestindoEmNegocio.Domain.Repositories;
 using Microsoft.Extensions.Logging;
 
@@ -31,12 +32,24 @@ public class PlansService(
 
     public async Task<PlanResponse> CreateAsync(Guid userId, CreatePlanRequest request, CancellationToken cancellationToken = default)
     {
+        // Compra parcelada informada pelo total: o plano guarda o valor-base da parcela e a
+        // diferença de centavos vai para a 1ª parcela (ver InstallmentSplitter).
+        IReadOnlyList<decimal>? valoresParcelas = null;
+        var valorPlano = request.Amount;
+        if (request.TotalAmount.HasValue)
+        {
+            if (request.Schedule != ScheduleType.Installments || request.InstallmentsCount is null)
+                throw new ArgumentException("Valor total só é aceito em compra parcelada.");
+            valoresParcelas = InstallmentSplitter.Split(request.TotalAmount.Value, request.InstallmentsCount.Value);
+            valorPlano = valoresParcelas[^1];
+        }
+
         var plan = new MoneyPlan(
             userId,
             currentSpaceAccessor.RequireSpaceId(),
             request.Type,
             request.Title,
-            request.Amount,
+            valorPlano,
             request.Schedule,
             request.StartDate,
             request.Frequency,
@@ -46,7 +59,7 @@ public class PlansService(
             request.CardId);
 
         await planRepository.AddAsync(plan, cancellationToken);
-        await GenerateInstallmentsAsync(plan, cancellationToken);
+        await GenerateInstallmentsAsync(plan, cancellationToken, valoresParcelas: valoresParcelas);
         await planRepository.SaveChangesAsync(cancellationToken);
         _logger.LogInformation("Plan created {UserId} {PlanId} {Schedule}", userId, plan.Id, plan.Schedule);
 
@@ -90,6 +103,11 @@ public class PlansService(
 
     public async Task<PlanResponse?> UpdateAsync(Guid userId, Guid id, CreatePlanRequest request, CancellationToken cancellationToken = default)
     {
+        // A edição trabalha com o valor de cada parcela (é o que o formulário mostra ao editar).
+        // Rejeitar antes de tocar em qualquer parcela.
+        if (request.TotalAmount.HasValue)
+            throw new ArgumentException("Valor total só é aceito na criação; na edição, informe o valor da parcela.");
+
         var plan = await planRepository.GetByIdAsync(id, userId, cancellationToken);
         if (plan is null) return null;
 
@@ -149,10 +167,10 @@ public class PlansService(
         // qualquer fatura — visível em Despesas com o cartão, ausente em Faturas.
         await AtribuirFaturaAsPreservadasAsync(plan, preservadas, cancellationToken);
 
-        // FASE 2: as novas continuam a numeração das preservadas, para não reusar um
-        // `InstallmentNo` que ainda existe.
-        var proximoNumero = preservadas.Count > 0 ? preservadas.Max(i => i.InstallmentNo) + 1 : 1;
-        await GenerateInstallmentsAsync(plan, cancellationToken, proximoNumero);
+        // FASE 2: gera SÓ o que ainda é devido (COR-3). Antes, a programação inteira era
+        // regerada além das preservadas: parcelado de 12 com 3 pagas virava 15, recorrência
+        // ganhava um 2º mês já recebido em aberto e despesa à vista paga ganhava outra parcela.
+        await GenerateInstallmentsAsync(plan, cancellationToken, preservadas: preservadas);
         await planRepository.SaveChangesAsync(cancellationToken);
         _logger.LogInformation(
             "Plan updated {UserId} {PlanId} {Schedule} preservadas={Preservadas} regeradas={Regeradas}",
@@ -284,12 +302,24 @@ public class PlansService(
         accountTransactionRepository.RemoveRange(transactions);
     }
 
-    /// <param name="numeroInicial">
-    /// Primeiro `InstallmentNo` a usar. Quando a edição preserva parcelas pagas, a numeração
-    /// continua depois delas — reusar um número existente viola o índice único do plano.
+    /// <param name="preservadas">
+    /// Na edição: parcelas pagas/parciais/antecipadas que ficam. O que elas já cobrem não é
+    /// gerado de novo — parcelado completa as posições que faltam (total continua N),
+    /// recorrente pula os meses que já têm parcela, avulso pago não ganha outra.
     /// </param>
-    private async Task GenerateInstallmentsAsync(MoneyPlan plan, CancellationToken cancellationToken, int numeroInicial = 1)
+    private async Task GenerateInstallmentsAsync(
+        MoneyPlan plan,
+        CancellationToken cancellationToken,
+        IReadOnlyList<decimal>? valoresParcelas = null,
+        IReadOnlyCollection<MoneyInstallment>? preservadas = null)
     {
+        preservadas ??= [];
+        var numerosOcupados = preservadas.Select(i => i.InstallmentNo).ToHashSet();
+        var mesesCobertos = preservadas
+            .Select(i => MesDeCompetencia(i.OriginalDueDate ?? i.DueDate))
+            .ToHashSet();
+        var proximoNumeroLivre = numerosOcupados.Count > 0 ? numerosOcupados.Max() + 1 : 1;
+
         var card = plan.CardId.HasValue
             ? await cardRepository.GetByIdAsync(plan.CardId.Value, plan.UserId, cancellationToken)
             : null;
@@ -301,15 +331,19 @@ public class PlansService(
         switch (plan.Schedule)
         {
             case ScheduleType.OneTime:
-                await installmentRepository.AddAsync(BuildInstallment(plan, numeroInicial, plan.StartDate, card), cancellationToken);
+                if (preservadas.Count > 0) return; // já paga: editar nome/categoria não cria outra
+                await installmentRepository.AddAsync(BuildInstallment(plan, 1, plan.StartDate, card, plan.Amount), cancellationToken);
                 return;
             case ScheduleType.Installments when plan.InstallmentsCount.HasValue:
             {
                 var list = new List<MoneyInstallment>();
                 for (var i = 1; i <= plan.InstallmentsCount.Value; i++)
                 {
+                    // A posição i é a parcela i/N; se ela foi preservada, já está cumprida.
+                    if (numerosOcupados.Contains(i)) continue;
                     var purchaseDate = plan.StartDate.AddMonths(i - 1);
-                    list.Add(BuildInstallment(plan, numeroInicial + i - 1, purchaseDate, card));
+                    var valor = valoresParcelas is not null ? valoresParcelas[i - 1] : plan.Amount;
+                    list.Add(BuildInstallment(plan, i, purchaseDate, card, valor));
                 }
                 await installmentRepository.AddRangeAsync(list, cancellationToken);
                 return;
@@ -320,7 +354,12 @@ public class PlansService(
                 for (var i = 1; i <= RecurringHorizonMonths; i++)
                 {
                     var purchaseDate = plan.StartDate.AddMonths(i - 1);
-                    list.Add(BuildInstallment(plan, numeroInicial + i - 1, purchaseDate, card));
+                    var candidata = BuildInstallment(plan, proximoNumeroLivre, purchaseDate, card, plan.Amount);
+                    // Mês já coberto por parcela preservada (ex.: salário de janeiro recebido)
+                    // não ganha uma segunda obrigação em aberto.
+                    if (mesesCobertos.Contains(MesDeCompetencia(candidata.DueDate))) continue;
+                    list.Add(candidata);
+                    proximoNumeroLivre++;
                 }
                 await installmentRepository.AddRangeAsync(list, cancellationToken);
                 break;
@@ -363,11 +402,13 @@ public class PlansService(
         }
     }
 
-    private static MoneyInstallment BuildInstallment(MoneyPlan plan, int installmentNo, DateOnly purchaseDate, Card? card)
+    private static (int Ano, int Mes) MesDeCompetencia(DateOnly data) => (data.Year, data.Month);
+
+    private static MoneyInstallment BuildInstallment(MoneyPlan plan, int installmentNo, DateOnly purchaseDate, Card? card, decimal amount)
     {
         if (card is null)
         {
-            return new MoneyInstallment(plan.Id, plan.UserId, plan.SpaceId, installmentNo, purchaseDate, plan.Amount);
+            return new MoneyInstallment(plan.Id, plan.UserId, plan.SpaceId, installmentNo, purchaseDate, amount);
         }
 
         var cycle = CardStatementCycleCalculator.Calculate(
@@ -381,7 +422,7 @@ public class PlansService(
             plan.SpaceId,
             installmentNo,
             cycle.StatementDueDate,
-            plan.Amount,
+            amount,
             statementYear: cycle.StatementYear,
             statementMonth: cycle.StatementMonth,
             statementCloseDate: cycle.StatementCloseDate,

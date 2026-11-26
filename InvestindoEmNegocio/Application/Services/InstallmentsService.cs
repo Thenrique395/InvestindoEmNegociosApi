@@ -6,6 +6,7 @@ using InvestindoEmNegocio.Domain.Entities;
 using InvestindoEmNegocio.Domain.Enums;
 using InvestindoEmNegocio.Domain.Repositories;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace InvestindoEmNegocio.Application.Services;
@@ -87,9 +88,44 @@ public class InstallmentsService(
         var installment = await installmentRepository.GetByIdAsync(installmentId, cancellationToken);
         if (installment is null || installment.UserId != userId) return false;
 
+        // COR-2b: repetição com a mesma chave (duplo clique, retry de rede) devolve sucesso sem
+        // criar outro pagamento. Vem ANTES da checagem de quitação: a 1ª requisição já quitou.
+        var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : request.IdempotencyKey.Trim();
+        if (idempotencyKey is not null)
+        {
+            var anterior = await paymentRepository.GetByIdempotencyKeyAsync(userId, idempotencyKey, cancellationToken);
+            if (anterior is not null)
+            {
+                if (anterior.InstallmentId != installment.Id)
+                    throw new AppProblemException(
+                        "Chave de idempotência reutilizada",
+                        "Esta chave já foi usada em outro pagamento.",
+                        StatusCodes.Status409Conflict,
+                        code: "idempotency_key_reused");
+                _logger.LogInformation("Installment payment replay {UserId} {InstallmentId}", userId, installmentId);
+                return true;
+            }
+        }
+
+        // COR-2: parcela já quitada não aceita novo pagamento. Antes, repetir "marcar como paga"
+        // gerava um segundo pagamento e um segundo débito na conta. Para corrigir um pagamento,
+        // o caminho é estornar primeiro.
+        var existingPaid = await paymentRepository.SumPaidAmountAsync(installment.Id, cancellationToken);
+        var saldoEmAberto = installment.Amount - existingPaid;
+        if (saldoEmAberto <= 0)
+        {
+            throw new AppProblemException(
+                "Parcela já paga",
+                "Esta parcela já está quitada. Para corrigir o valor, estorne o pagamento antes.",
+                StatusCodes.Status409Conflict,
+                code: "installment_already_paid");
+        }
+
+        var valorPago = request.PayRemaining ? saldoEmAberto : request.PaidAmount;
+
         var account = await ResolveAccountForPaymentAsync(userId, request.AccountId, cancellationToken);
 
-        var payment = new MoneyPayment(installmentId, userId, installment.SpaceId, request.PaidAt.ToUniversalTime(), request.PaidAmount, request.MethodId, request.Note, account?.Id);
+        var payment = new MoneyPayment(installmentId, userId, installment.SpaceId, request.PaidAt.ToUniversalTime(), valorPago, request.MethodId, request.Note, account?.Id, idempotencyKey);
         await paymentRepository.AddAsync(payment, cancellationToken);
 
         if (account is not null)
@@ -110,7 +146,7 @@ public class InstallmentsService(
                 account.SpaceId,
                 request.PaidAt.ToUniversalTime(),
                 transactionKind,
-                request.PaidAmount,
+                valorPago,
                 $"Pagamento parcela {installment.InstallmentNo} - {plan.Title}",
                 AccountTransactionSourceTypes.InstallmentPayment,
                 payment.Id);
@@ -122,10 +158,26 @@ public class InstallmentsService(
         // existentes) + este pagamento. Resultado idêntico ao antigo (que somava após
         // o save, incluindo o novo), mas agora em UMA transação atômica: pagamento,
         // transação e status da parcela persistem juntos (era 2 SaveChanges).
-        var existingPaid = await paymentRepository.SumPaidAmountAsync(installment.Id, cancellationToken);
-        installment.RefreshPaymentStatus(existingPaid + request.PaidAmount);
+        installment.RefreshPaymentStatus(existingPaid + valorPago);
 
-        await paymentRepository.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await paymentRepository.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException) when (idempotencyKey is not null)
+        {
+            // Corrida: duas requisições com a mesma chave passaram pelas checagens juntas e o
+            // índice único barrou a segunda. Pagamento, movimentação e status são gravados num
+            // único SaveChanges, então nada desta tentativa persistiu. Se o vencedor existe,
+            // a operação já está feita.
+            var vencedor = await paymentRepository.GetByIdempotencyKeyAsync(userId, idempotencyKey, cancellationToken);
+            if (vencedor is not null && vencedor.Id != payment.Id)
+            {
+                _logger.LogInformation("Installment payment race resolved {UserId} {InstallmentId}", userId, installmentId);
+                return true;
+            }
+            throw;
+        }
         _logger.LogInformation("Installment paid {UserId} {InstallmentId}", userId, installmentId);
 
         await planHistoryService.RecordAsync(
@@ -135,7 +187,7 @@ public class InstallmentsService(
             request.PaidAt.ToUniversalTime(),
             actorUserId: userId,
             installmentId: installmentId,
-            newValue: request.PaidAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+            newValue: valorPago.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
             cancellationToken: cancellationToken);
 
         return true;
