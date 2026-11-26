@@ -54,7 +54,7 @@ public class TwoPlansCatalogTests
         users.Setup(x => x.GetByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
         var gateway = new Mock<IMercadoPagoBillingGateway>();
         var sut = new BillingCheckoutCommandService(
-            users.Object, Mock.Of<IUserSubscriptionRepository>(), Mock.Of<IBillingCheckoutRepository>(),
+            users.Object, Mock.Of<IBillingCheckoutRepository>(),
             gateway.Object, Mock.Of<IBillingNotificationService>(), Mock.Of<ILogger<BillingCheckoutCommandService>>());
 
         var act = async () => await sut.StartCheckoutAsync(user.Id, new StartBillingCheckoutRequest("advanced", "Monthly"));

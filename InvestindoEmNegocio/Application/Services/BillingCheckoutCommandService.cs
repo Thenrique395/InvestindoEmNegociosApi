@@ -11,7 +11,6 @@ namespace InvestindoEmNegocio.Application.Services;
 
 public sealed class BillingCheckoutCommandService(
     IUserRepository userRepository,
-    IUserSubscriptionRepository userSubscriptionRepository,
     IBillingCheckoutRepository billingCheckoutRepository,
     IMercadoPagoBillingGateway mercadoPagoBillingGateway,
     IBillingNotificationService billingNotificationService,

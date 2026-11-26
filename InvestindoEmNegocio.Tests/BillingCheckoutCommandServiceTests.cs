@@ -34,7 +34,6 @@ public class BillingCheckoutCommandServiceTests
 
         var sut = new BillingCheckoutCommandService(
             userRepository.Object,
-            Mock.Of<IUserSubscriptionRepository>(),
             checkoutRepository.Object,
             mercadoPagoGateway.Object,
             Mock.Of<IBillingNotificationService>(),
