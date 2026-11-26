@@ -39,7 +39,7 @@ Ela cobre:
 - despesas, receitas, orçamento mensal, metas, contas, cartões e ledger
 - importações financeiras e portabilidade
 - investimentos, patrimônio, empréstimos, simulador de cenários, relatórios mensais e snapshots
-- billing, assinatura e integração com Stripe
+- billing, assinatura e integração com Mercado Pago
 - área administrativa, parâmetros e robôs
 
 ## Visão resumida da solução
@@ -63,7 +63,7 @@ Fluxo principal:
 - JWT + refresh token
 - OpenAPI/Scalar
 - Serilog + OpenTelemetry
-- Stripe para billing
+- Mercado Pago para billing (único gateway desde 2026-11-23)
 - Docker Compose para ambiente local
 
 ## Relação com a documentação central

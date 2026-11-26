@@ -61,7 +61,6 @@ Observacao:
 - `feature.subscriptions.manage`
 - `feature.profile.manage`
 - `feature.preferences.manage`
-- `feature.spaces.manage`
 - `feature.onboarding.manage`
 - `feature.notifications.access`
 - `feature.lookups.read`
@@ -106,7 +105,6 @@ Observacao:
 - `subscriptions.manage`
 - `profile.manage`
 - `preferences.manage`
-- `spaces.manage`
 - `onboarding.manage`
 - `notifications.access`
 - `lookups.read`
@@ -154,7 +152,7 @@ Observacao:
 ## Leitura rapida por faixa de acesso
 
 - `Publico`: autenticacao publica, recuperacao de acesso e webhook do provedor
-- `Basic via feature`: seguranca da conta, perfil, preferencias, gestao de areas/espacos, onboarding, notificacoes, consultas gerais, portabilidade (exportacao), billing self-service (incluindo refund, trial e retry-payment), assinaturas, planos, receitas (lista simples), metas, parcelas basicas (incluindo anexo de comprovante de pagamento), leitura de contas, cartoes basicos e leitura de categorias
+- `Basic via feature`: seguranca da conta, perfil, preferencias, onboarding, notificacoes, consultas gerais, portabilidade (exportacao), billing self-service (incluindo refund, trial e retry-payment), assinaturas, planos, receitas (lista simples), metas, parcelas basicas (incluindo anexo de comprovante de pagamento), leitura de contas, cartoes basicos e leitura de categorias
 - `Intermediate+ via feature`: gestao e analytics de contas, faturas de cartao, gestao de categorias, importacoes (incluindo `data-portability.import`), antecipacao de parcelas, assistente financeiro, snapshots mensais, emprestimos (incluindo pagamento de parcela), receitas com analytics, orcamento mensal, simulador de cenarios e relatorios mensais
 - `Advanced+ via feature`: investimentos e market data
 - `Administrativo via feature`: usuarios, parametros, robos e categorias padrao
@@ -186,7 +184,9 @@ Classificacao:
 - `POST /api/v1/auth/forgot-password`
 - `POST /api/v1/auth/reset-password`
 - `POST /api/v1/auth/logout`
-- `POST /api/v1/billing/stripe/webhook`
+- `POST /api/v1/auth/check-availability`
+- `POST /api/v1/auth/confirm-email`
+- `POST /api/v1/auth/resend-confirmation`
 - `POST /api/v1/billing/mercadopago/webhook`
 
 ### Basic via feature gate
@@ -203,6 +203,7 @@ Classificacao:
   - `POST /api/v1/auth/change-password`
 
 - `feature.profile.manage`
+  - `GET /api/v1/me/features` — features efetivas do próprio usuário (plano + overrides do admin); o front usa no menu e nos guards
   - `GET /api/v1/profile`
   - `PUT /api/v1/profile`
   - `POST /api/v1/profile/avatar`
@@ -214,13 +215,7 @@ Classificacao:
   - `GET /api/v1/preferences/security-summary`
   - `POST /api/v1/preferences/sessions/revoke`
   - `POST /api/v1/preferences/account/delete`
-
-- `feature.spaces.manage`
-  - `GET /api/v1/spaces`
-  - `POST /api/v1/spaces`
-  - `PUT /api/v1/spaces/{id}`
-  - `DELETE /api/v1/spaces/{id}`
-  - `POST /api/v1/spaces/{id}/enter`
+  - `PUT /api/v1/preferences/theme`
 
 - `feature.onboarding.manage`
   - `GET /api/v1/onboarding`
@@ -253,7 +248,6 @@ Classificacao:
 - `feature.billing.manage`
   - `POST /api/v1/billing/checkout`
   - `GET /api/v1/billing/checkout-status/{checkoutId}`
-  - `GET /api/v1/billing/checkout-status/by-session/{sessionId}`
   - `POST /api/v1/billing/portal`
 
 - `feature.plans.manage`
@@ -262,6 +256,7 @@ Classificacao:
   - `GET /api/v1/plans/{id}`
   - `PUT /api/v1/plans/{id}`
   - `DELETE /api/v1/plans/{id}`
+  - `GET /api/v1/plans/{id}/history`
 
 - `feature.incomes.read`
   - `GET /api/v1/incomes`
@@ -270,13 +265,19 @@ Classificacao:
   - `GET /api/v1/incomes/summary`
 
 - `feature.goals.manage`
-  - `GET /api/v1/goals/income`
-  - `PUT /api/v1/goals/income`
   - `GET /api/v1/goals`
   - `POST /api/v1/goals`
   - `GET /api/v1/goals/{id}`
   - `PUT /api/v1/goals/{id}`
   - `DELETE /api/v1/goals/{id}`
+  - `GET /api/v1/goals/{id}/progress`
+  - `GET /api/v1/goals/{id}/occurrences`
+  - `PUT /api/v1/goals/{id}/occurrences/current`
+  - `GET /api/v1/goals/{id}/history`
+  - `POST /api/v1/goals/{id}/pause`
+  - `POST /api/v1/goals/{id}/resume`
+  - `POST /api/v1/goals/{id}/archive`
+  - `POST /api/v1/goals/{id}/complete`
 
 - `feature.goal-contributions.manage`
   - `GET /api/v1/goals/{goalId}/contributions`
@@ -285,6 +286,7 @@ Classificacao:
 - `feature.installments.read`
   - `GET /api/v1/installments`
   - `GET /api/v1/installments/{id}/payments`
+  - `GET /api/v1/receipts/{fileName}`
 
 - `feature.installments.pay`
   - `POST /api/v1/installments/{id}/payments`
@@ -293,6 +295,7 @@ Classificacao:
 
 - `feature.installments.manage`
   - `DELETE /api/v1/installments/{id}`
+  - `PUT /api/v1/installments/{id}`
 
 - `feature.accounts.read`
   - `GET /api/v1/accounts`
@@ -304,7 +307,7 @@ Classificacao:
 
 Regra atual:
 
-- `Basic` recebe os recursos comuns acima, `accounts.read`, `cards.read`, `cards.create-update`, `cards.delete`, `categories.read`, `incomes.read` (lista simples de receitas, sem analytics) e `spaces.manage` (gestao das proprias areas/espacos)
+- `Basic` recebe os recursos comuns acima, `accounts.read`, `cards.read`, `cards.create-update`, `cards.delete`, `categories.read` e `incomes.read` (lista simples de receitas, sem analytics)
 - `Basic` nao recebe faturas de cartao, gestao de contas, analytics, importacoes, antecipacao, assistente financeiro, snapshots, emprestimos, orcamento, simulador de cenarios, relatorios, `incomes.summary.read` nem investimentos
 
 ### Intermediate+ via feature gate
@@ -332,6 +335,7 @@ Classificacao:
   - `GET /api/v1/accounts/summary/risk`
   - `GET /api/v1/accounts/summary/insights`
   - `GET /api/v1/accounts/summary/recommendations`
+  - `GET /api/v1/accounts/summary/subscriptions`
 
 - `feature.accounts.import`
   - `POST /api/v1/accounts/ofx/extract`
@@ -357,6 +361,7 @@ Classificacao:
   - `POST /api/v1/categories`
   - `PUT /api/v1/categories/{id}`
   - `DELETE /api/v1/categories/{id}`
+  - `PUT /api/v1/categories/{id}/status`
 
 - `feature.invoice-import.access`
   - `POST /api/v1/invoice-import/extract`
@@ -391,6 +396,18 @@ Classificacao:
   - `PUT /api/v1/loans/{id}`
   - `DELETE /api/v1/loans/{id}`
   - `POST /api/v1/loans/{contractId}/installments/{installmentId}/pay`
+  - `GET /api/v1/loans/{id}`
+  - `GET /api/v1/loans/{id}/timeline`
+  - `POST /api/v1/loans/{id}/archive`
+  - `POST /api/v1/loans/{id}/cancel`
+  - `POST /api/v1/loans/simulations`
+  - `POST /api/v1/loans/simulations/compare`
+  - `GET /api/v1/loans/{contractId}/installments/{installmentId}/payments`
+  - `POST /api/v1/loans/{contractId}/installments/{installmentId}/payments`
+  - `POST /api/v1/loans/{contractId}/installments/{installmentId}/payments/{paymentId}/reverse`
+  - `POST /api/v1/loans/{contractId}/installments/{installmentId}/payments/{paymentId}/receipt`
+  - `POST /api/v1/loans/{contractId}/amortizations/simulate`
+  - `POST /api/v1/loans/{contractId}/amortizations`
 
 - `feature.budget.access`
   - `GET /api/v1/budget/{year}/{month}`
@@ -435,9 +452,6 @@ Classificacao:
 - `GET /api/v1/investments/market/history`
 - `POST /api/v1/investments/import/b3/extract`
 - `POST /api/v1/investments/import/b3/confirm`
-- `GET /api/v1/investments/b3/consent`
-- `POST /api/v1/investments/b3/consent/mock-grant`
-- `POST /api/v1/investments/b3/sync`
 
 Regra pratica:
 
@@ -461,6 +475,7 @@ Classificacao:
   - `PUT /api/v1/admin/users/{id}/features/{featureKey}`
   - `DELETE /api/v1/admin/users/{id}/features/{featureKey}`
   - `DELETE /api/v1/admin/users/{id}`
+  - `POST /api/v1/admin/users/{id}/trial`
 
 - `feature.admin.parameters.manage`
   - `GET /api/v1/admin/parameters/scalability-runtime`
@@ -527,5 +542,15 @@ Classificacao:
 
 - Revogar as próprias sessões incrementa a versão de token do usuário e revoga refresh tokens. JWTs anteriores são rejeitados na próxima requisição autenticada. Alterar o papel também invalida sessões; reaplicar o mesmo papel não o faz.
 - Comprovantes são privados: `GET /api/v1/receipts/{fileName}` e a rota legada `/uploads/receipts/{fileName}` exigem autenticação, `feature.installments.read`, proprietário e vínculo do pagamento ao espaço ativo. A rota legada não é servida como arquivo estático. Respostas usam `Cache-Control: private, no-store`.
-- Orçamento, snapshots e cache de saúde financeira respeitam o espaço ativo. O modo global do assistente possui chave de cache distinta.
+- Orçamento, snapshots e cache de saúde financeira respeitam o espaço do usuário (desde 2026-11-23 há um único espaço por usuário, invisível na interface). O modo global do assistente possui chave de cache distinta.
 - Exclusão de dados operacionais remove também espaços, orçamentos, snapshots, empréstimos, tokens e arquivos do usuário. Registros de cobrança e auditoria retidos seguem sua finalidade e política aplicável; não se promete apagamento irrestrito.
+
+## Conferência automática
+
+Em 2026-11-26 a matriz foi cruzada com os controllers: 181 endpoints no código, 181 documentados (após remover `/goals/income`, `/spaces`, as rotas do Stripe e a sincronização B3 por API, e incluir `/me/features`), nenhuma policy divergente. Para repetir a conferência:
+
+```bash
+python3 scripts/check-authorization-matrix.py
+```
+
+O script sai com erro se houver endpoint sem documentação, policy diferente da documentada ou endpoint documentado que não existe mais.

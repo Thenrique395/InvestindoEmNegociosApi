@@ -2,6 +2,21 @@
 # backend (interno) e o resto para o frontend SSR (interno). Mantém backend/postgres fora da
 # internet e prepara HTTPS futuro (quando houver domínio, trocar :80 pelo domínio → TLS automático).
 :80 {
+	# Headers de segurança para todas as respostas, principalmente as páginas HTML do SSR, que
+	# não recebiam nenhum. O prefixo "?" só define o header se o upstream não tiver definido,
+	# preservando os headers mais restritivos que a API já envia (ex.: CSP "default-src 'none'").
+	# A CSP aqui cobre só frame-ancestors (anti-clickjacking): uma CSP completa para o Angular
+	# precisa ser desenhada e testada à parte. HSTS só entra quando houver HTTPS.
+	header {
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		?Content-Security-Policy "frame-ancestors 'none'"
+		-Server
+		-X-Powered-By
+	}
+
 	handle /api/* {
 		reverse_proxy backend:5059
 	}

@@ -109,7 +109,8 @@ Exemplos:
 - tentativa de contratar plano gratuito via checkout: `400`
 - assinatura inexistente: `404`
 - operação que exige pagamento confirmado antes de ativar plano: `402`
-- Stripe não configurado ou billing indisponível: `503`
+- gateway de pagamento (Mercado Pago) não configurado ou billing indisponível: `503`
+- nova tentativa manual de cobrança (`retry-payment`): `501` até a regra ser revista para o Mercado Pago
 - webhook inválido: `400`
 - portal sem cliente externo vinculado: `400`
 
@@ -118,6 +119,18 @@ Exemplos:
 - dados inválidos de entrada: `400`
 - recurso não encontrado: `404`
 - conflito lógico de cadastro/estado: `409`, quando aplicável
+
+### Pagamento de parcelas (`POST /api/v1/installments/{id}/payments`)
+
+- `payRemaining: true` (ação "marcar como paga/recebida"): a API baixa o saldo em aberto da parcela (valor − já pago, líquido de estornos) e ignora `paidAmount`
+- parcela já quitada: `409` com `code: "installment_already_paid"`; nenhum pagamento nem movimentação em conta é criado. Para corrigir o valor, estornar o pagamento antes
+- idempotência: header `Idempotency-Key` (prioridade) ou `idempotencyKey` no corpo, até 120 caracteres, única por usuário. Repetir com a mesma chave devolve `200` sem criar pagamento nem movimentação, inclusive quando as requisições chegam simultâneas (índice único em `money_payments (UserId, IdempotencyKey)`). Chave já usada em **outra** parcela: `409` com `code: "idempotency_key_reused"`
+- o frontend gera a chave e a reaproveita enquanto houver pagamento da mesma parcela em andamento (duplo clique)
+
+### Exclusão da própria conta (`POST /api/v1/preferences/account/delete`)
+
+- com assinatura paga ativa (ou em atraso/pendente), a API cancela a cobrança no Mercado Pago **antes** de apagar qualquer dado
+- se o gateway não confirmar o cancelamento: `503` com `code: "subscription_cancel_failed"`; **nada é apagado** e o usuário pode tentar de novo (evita cobrança órfã)
 
 ### Importações e arquivos
 

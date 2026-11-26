@@ -27,7 +27,7 @@ Use este agente para:
 - endpoints, controllers e DTOs
 - servicos de aplicacao, dominio e infraestrutura
 - autenticacao, refresh token e autorizacao
-- billing, Stripe, webhook e assinatura no backend
+- billing (Mercado Pago), webhook e assinatura no backend
 - migrations, schema, banco e queries
 - testes backend, smoke, integracao e cobertura
 - pipeline, compose e configuracao operacional da API
@@ -109,7 +109,7 @@ Ler nesta ordem:
 4. `/Users/henriquesantos/Documents/my second brain/Investindo em Negocio/Documentacao/02-arquitetura/arquitetura.md`
 5. `./README.md`
 
-### Mudanca de billing, assinatura, Stripe, portal ou webhook
+### Mudanca de billing, assinatura, Mercado Pago, portal ou webhook
 
 Ler nesta ordem:
 
@@ -194,7 +194,7 @@ O Codex nao deve seguir adiante sem registrar o problema quando houver:
 - gerar a migration correspondente quando houver impacto persistente
 - validar compatibilidade com compose, ambiente local e inicializacao limpa
 
-### Billing, Stripe, assinatura ou acesso pago
+### Billing, Mercado Pago, assinatura ou acesso pago
 
 - revisar estados de assinatura e reconciliacao
 - revisar retry, cancelamento, downgrade e acesso resultante
