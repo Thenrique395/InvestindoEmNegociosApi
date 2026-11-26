@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/notifications")]
 [Route("api/v1/notifications")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureNotificationsAccess)]
 public class NotificationsController(

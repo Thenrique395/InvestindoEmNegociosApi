@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/users/{id:guid}/features")]
 [Route("api/v1/admin/users/{id:guid}/features")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminUsersManage)]
 public class AdminUserFeaturesController(IAdminUsersService adminUsersService) : AuthenticatedControllerBase

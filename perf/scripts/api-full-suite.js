@@ -117,7 +117,6 @@ export default function (data) {
 
   group('financial-core', () => {
     callGet(`${config.baseUrl}/api/v1/goals`, headers, 'goals_list');
-    callGet(`${config.baseUrl}/api/v1/goals/income`, headers, 'goals_income', [200, 204]);
     callGet(`${config.baseUrl}/api/v1/plans`, headers, 'plans_list');
     callGet(`${config.baseUrl}/api/v1/installments`, headers, 'installments_list');
     callGet(`${config.baseUrl}/api/v1/receitas/summary`, headers, 'income_summary');

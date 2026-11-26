@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/incomes")]
 [Route("api/v1/incomes")]
 public class IncomeSummaryController(IIncomeSummaryService incomeSummaryService) : AuthenticatedControllerBase
 {

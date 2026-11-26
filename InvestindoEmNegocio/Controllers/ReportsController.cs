@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/reports")]
 [Route("api/v1/reports")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureReportsAccess)]
 public class ReportsController(IReportService reportService) : AuthenticatedControllerBase

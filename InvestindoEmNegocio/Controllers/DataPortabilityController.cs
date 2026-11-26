@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/data-portability")]
 [Route("api/v1/data-portability")]
 public sealed class DataPortabilityController(
     IDataPortabilityApplicationService dataPortabilityApplicationService) : AuthenticatedControllerBase

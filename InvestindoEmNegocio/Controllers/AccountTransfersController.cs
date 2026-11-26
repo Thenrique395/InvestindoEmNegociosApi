@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/accounts/transfers")]
 [Route("api/v1/accounts/transfers")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAccountsManage)]
 public class AccountTransfersController(IAccountTransferService accountTransferService) : AuthenticatedControllerBase

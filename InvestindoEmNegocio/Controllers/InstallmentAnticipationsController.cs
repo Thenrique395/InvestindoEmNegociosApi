@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/installments/{id:guid}/anticipations")]
 [Route("api/v1/installments/{id:guid}/anticipations")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureInstallmentsAnticipate)]
 public class InstallmentAnticipationsController(IInstallmentsService installmentsService) : AuthenticatedControllerBase

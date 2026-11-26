@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/lookups")]
 [Route("api/v1/lookups")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureLookupsRead)]
 public class LookupsController(

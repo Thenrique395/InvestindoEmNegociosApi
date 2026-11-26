@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/budget")]
 [Route("api/v1/budget")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureBudgetAccess)]
 public class BudgetController(IBudgetService budgetService) : AuthenticatedControllerBase

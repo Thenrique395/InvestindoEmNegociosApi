@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/categories")]
 [Route("api/v1/admin/categories")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminCategoriesManage)]
 public class AdminCategoriesController(IAdminCategoriesService adminCategoriesService) : ControllerBase

@@ -11,7 +11,6 @@ using System.Linq;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/goals")]
 [Route("api/v1/goals")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureGoalsManage)]
 public class GoalsController(IGoalsService goalsService, IGoalProgressService goalProgressService, IGoalOccurrenceService goalOccurrenceService, IAuditService auditService) : AuthenticatedControllerBase

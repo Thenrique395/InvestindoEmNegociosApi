@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/parameters/payment-methods")]
 [Route("api/v1/admin/parameters/payment-methods")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminParametersManage)]
 public class AdminPaymentMethodsController(IAdminParametersService adminParametersService) : ControllerBase

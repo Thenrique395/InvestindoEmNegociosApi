@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/plans")]
 [Route("api/v1/plans")]
 [Authorize(Policy = AppAuthorizationPolicies.FeaturePlansManage)]
 public class PlansController(IPlansService plansService, IPlanHistoryService planHistoryService, IAuditService auditService) : AuthenticatedControllerBase

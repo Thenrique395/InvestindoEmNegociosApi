@@ -11,7 +11,6 @@ using System.Linq;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/categories")]
 [Route("api/v1/categories")]
 public class CategoriesController(ICategoriesService categoriesService, IAuditService auditService) : AuthenticatedControllerBase
 {

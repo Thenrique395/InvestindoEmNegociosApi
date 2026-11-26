@@ -10,7 +10,6 @@ using System.Linq;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/cards")]
 [Route("api/v1/cards")]
 public class CardsController(ICardsService cardsService, IAuditService auditService) : AuthenticatedControllerBase
 {

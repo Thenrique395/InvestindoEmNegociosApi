@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/parameters/scalability-runtime")]
 [Route("api/v1/admin/parameters/scalability-runtime")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminParametersManage)]
 public class AdminRuntimeController(IAdminRuntimeInfoService adminRuntimeInfoService) : ControllerBase

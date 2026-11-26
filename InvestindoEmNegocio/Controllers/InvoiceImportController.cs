@@ -9,7 +9,6 @@ using UglyToad.PdfPig.Core;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/invoice-import")]
 [Route("api/v1/invoice-import")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureInvoiceImportAccess)]
 public sealed class InvoiceImportController(IInvoiceImportService invoiceImportService, ILogger<InvoiceImportController> logger) : AuthenticatedControllerBase

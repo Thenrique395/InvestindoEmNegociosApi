@@ -8,7 +8,6 @@ using System.Linq;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/users")]
 [Route("api/v1/admin/users")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminUsersManage)]
 public class AdminUsersController(IAdminUsersService adminUsersService) : AuthenticatedControllerBase

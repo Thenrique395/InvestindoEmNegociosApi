@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/goals/{goalId:guid}/contributions")]
 [Route("api/v1/goals/{goalId:guid}/contributions")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureGoalContributionsManage)]
 public class GoalContributionsController(IGoalContributionsService contributionsService) : AuthenticatedControllerBase

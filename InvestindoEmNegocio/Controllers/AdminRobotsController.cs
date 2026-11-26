@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/robots")]
 [Route("api/v1/admin/robots")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminRobotsManage)]
 [EnableRateLimiting("admin-robots")]

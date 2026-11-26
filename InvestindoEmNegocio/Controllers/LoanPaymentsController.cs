@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/loans/{contractId:guid}/installments/{installmentId:guid}/payments")]
 [Route("api/v1/loans/{contractId:guid}/installments/{installmentId:guid}/payments")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureLoansAccess)]
 public class LoanPaymentsController(ILoanPaymentService loanPaymentService) : AuthenticatedControllerBase

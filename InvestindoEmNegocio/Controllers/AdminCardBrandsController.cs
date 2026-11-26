@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/parameters/card-brands")]
 [Route("api/v1/admin/parameters/card-brands")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminParametersManage)]
 public class AdminCardBrandsController(IAdminParametersService adminParametersService) : ControllerBase

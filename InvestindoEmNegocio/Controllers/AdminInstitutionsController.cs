@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/parameters/institutions")]
 [Route("api/v1/admin/parameters/institutions")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminParametersManage)]
 public class AdminInstitutionsController(IAdminParametersService adminParametersService) : ControllerBase

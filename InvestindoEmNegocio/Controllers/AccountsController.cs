@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/accounts")]
 [Route("api/v1/accounts")]
 public class AccountsController(
     IAccountQueryService accountQueryService,

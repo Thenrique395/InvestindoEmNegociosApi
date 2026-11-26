@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/parameters/test-email")]
 [Route("api/v1/admin/parameters/test-email")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminParametersManage)]
 public class AdminEmailDiagnosticsController(IAdminParametersService adminParametersService) : ControllerBase

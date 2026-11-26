@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/preferences/sessions")]
 [Route("api/v1/preferences/sessions")]
 [Authorize(Policy = AppAuthorizationPolicies.FeaturePreferencesManage)]
 public class PreferenceSessionsController(IUserPrivacyCenterService userPrivacyCenterService) : AuthenticatedControllerBase

@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/onboarding")]
 [Route("api/v1/onboarding")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureOnboardingManage)]
 public class OnboardingController(

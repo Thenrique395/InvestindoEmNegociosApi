@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/financial-assistant")]
 [Route("api/v1/financial-assistant")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureFinancialAssistantAccess)]
 public class FinancialAssistantController(

@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/scenarios")]
 [Route("api/v1/scenarios")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureScenariosAccess)]
 public class ScenariosController(IScenariosService scenariosService) : AuthenticatedControllerBase

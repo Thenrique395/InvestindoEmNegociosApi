@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/parameters/notification-settings")]
 [Route("api/v1/admin/parameters/notification-settings")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminParametersManage)]
 public class AdminNotificationSettingsController(IAdminParametersService adminParametersService) : ControllerBase

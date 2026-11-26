@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/monthly-snapshots")]
 [Route("api/v1/monthly-snapshots")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureMonthlySnapshotsAccess)]
 public class MonthlyFinancialSnapshotsController(IMonthlyFinancialSnapshotService snapshotService) : AuthenticatedControllerBase

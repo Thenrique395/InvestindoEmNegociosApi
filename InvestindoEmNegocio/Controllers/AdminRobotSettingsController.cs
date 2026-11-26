@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/admin/parameters/robot-settings")]
 [Route("api/v1/admin/parameters/robot-settings")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAdminParametersManage)]
 public class AdminRobotSettingsController(IAdminParametersService adminParametersService) : ControllerBase

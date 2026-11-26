@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/accounts/summary")]
 [Route("api/v1/accounts/summary")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAccountsAnalytics)]
 public class AccountSummariesController(IAccountAnalyticsService accountAnalyticsService) : AuthenticatedControllerBase

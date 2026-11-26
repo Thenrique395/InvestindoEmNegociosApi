@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/cards/debt")]
 [Route("api/v1/cards/debt")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureCardsRead)]
 public class CardDebtController(ICardsService cardsService) : AuthenticatedControllerBase

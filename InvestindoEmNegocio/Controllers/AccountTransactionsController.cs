@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/accounts/{id:guid}/transactions")]
 [Route("api/v1/accounts/{id:guid}/transactions")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureAccountsRead)]
 public class AccountTransactionsController(IAccountTransactionQueryService accountTransactionQueryService) : AuthenticatedControllerBase
