@@ -108,8 +108,7 @@ public class InvestmentsApplicationServiceTests
         Mock<IInvestmentsService>? investmentsService = null,
         Mock<IMarketDataService>? marketDataService = null,
         Mock<IAuditService>? auditService = null,
-        Mock<IB3ImportService>? b3ImportService = null,
-        Mock<IB3SyncService>? b3SyncService = null)
+        Mock<IB3ImportService>? b3ImportService = null)
     {
         var aggregate = investmentsService?.Object ?? Mock.Of<IInvestmentsService>();
         var portfolioCommandService = new InvestmentPortfolioCommandService(
@@ -119,7 +118,6 @@ public class InvestmentsApplicationServiceTests
         var marketIntegrationService = new InvestmentMarketIntegrationService(
             marketDataService?.Object ?? Mock.Of<IMarketDataService>(),
             b3ImportService?.Object ?? Mock.Of<IB3ImportService>(),
-            b3SyncService?.Object ?? Mock.Of<IB3SyncService>(),
             NullLogger<InvestmentMarketIntegrationService>.Instance);
 
         return new InvestmentsApplicationService(

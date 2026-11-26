@@ -53,54 +53,6 @@ public class InfrastructureUtilityTests
     }
 
     [Fact]
-    public async Task B3ApiClient_Should_Return_Null_When_Not_Available()
-    {
-        var httpClient = new HttpClient(new StaticHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)));
-        var options = Options.Create(new B3ApiOptions { Enabled = false });
-        var sut = new B3ApiClient(httpClient, options, NullLogger<B3ApiClient>.Instance);
-
-        var result = await sut.GetLatestSnapshotAsync(Guid.NewGuid(), CancellationToken.None);
-
-        result.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task B3ApiClient_Should_Deserialize_Snapshot_When_Response_Is_Valid()
-    {
-        var handler = new StaticHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent("""
-            {
-              "referenceMonth": "02/2026",
-              "holderName": "JOAO",
-              "document": "123",
-              "positions": [],
-              "incomes": [],
-              "trades": []
-            }
-            """)
-        });
-
-        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://b3.test") };
-        var options = Options.Create(new B3ApiOptions
-        {
-            Enabled = true,
-            BaseUrl = "https://b3.test",
-            ClientId = "client",
-            ClientSecret = "secret"
-        });
-
-        var sut = new B3ApiClient(httpClient, options, NullLogger<B3ApiClient>.Instance);
-
-        var result = await sut.GetLatestSnapshotAsync(Guid.NewGuid(), CancellationToken.None);
-
-        result.Should().NotBeNull();
-        result!.ReferenceMonth.Should().Be("02/2026");
-        handler.LastRequest!.Headers.Contains("X-Client-Id").Should().BeTrue();
-        handler.LastRequest.Headers.Contains("X-Client-Secret").Should().BeTrue();
-    }
-
-    [Fact]
     public void ListQueryHelper_Should_Apply_Sorting_And_Pagination_And_Write_Headers()
     {
         var data = new List<(string Name, int Value)>

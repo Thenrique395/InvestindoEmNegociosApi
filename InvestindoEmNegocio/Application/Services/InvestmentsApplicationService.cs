@@ -56,6 +56,4 @@ public sealed class InvestmentsApplicationService(
     public async Task<B3ConfirmImportResponse> ConfirmB3Async(Guid userId, ConfirmB3ImportRequest request, CancellationToken cancellationToken = default)
         => await investmentMarketIntegrationService.ConfirmB3Async(userId, request, cancellationToken);
 
-    public async Task<B3SyncResponse> SyncB3Async(Guid userId, B3SyncRequest request, CancellationToken cancellationToken = default)
-        => await investmentMarketIntegrationService.SyncB3Async(userId, request, cancellationToken);
 }

@@ -8,12 +8,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/investments")]
 [Route("api/v1/investments")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureInvestmentsAccess)]
 public class InvestmentB3Controller(
-    IInvestmentsApplicationService investmentsApplicationService,
-    IB3SyncService b3SyncService) : AuthenticatedControllerBase
+    IInvestmentsApplicationService investmentsApplicationService) : AuthenticatedControllerBase
 {
     [HttpPost("import/b3/extract")]
     [Consumes("multipart/form-data")]
@@ -44,30 +42,6 @@ public class InvestmentB3Controller(
     {
         var userId = GetUserId();
         var response = await investmentsApplicationService.ConfirmB3Async(userId, request, cancellationToken);
-        return Ok(response);
-    }
-
-    [HttpGet("b3/consent")]
-    public async Task<ActionResult<B3ConsentStatusResponse>> GetConsent(CancellationToken cancellationToken)
-    {
-        var userId = GetUserId();
-        var response = await b3SyncService.GetConsentStatusAsync(userId, cancellationToken);
-        return Ok(response);
-    }
-
-    [HttpPost("b3/consent/mock-grant")]
-    public async Task<ActionResult<B3ConsentStatusResponse>> GrantConsentMock(CancellationToken cancellationToken)
-    {
-        var userId = GetUserId();
-        var response = await b3SyncService.GrantMockConsentAsync(userId, cancellationToken);
-        return Ok(response);
-    }
-
-    [HttpPost("b3/sync")]
-    public async Task<ActionResult<B3SyncResponse>> Sync([FromBody] B3SyncRequest request, CancellationToken cancellationToken)
-    {
-        var userId = GetUserId();
-        var response = await investmentsApplicationService.SyncB3Async(userId, request, cancellationToken);
         return Ok(response);
     }
 }

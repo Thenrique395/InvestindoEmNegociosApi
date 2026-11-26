@@ -117,30 +117,19 @@ public class InvestmentControllersTests
     }
 
     [Fact]
-    public async Task B3_Endpoints_Should_Return_Ok_When_Application_Service_And_Sync_Succeed()
+    public async Task B3_File_Import_Endpoints_Should_Return_Ok()
     {
         var applicationService = new Mock<IInvestmentsApplicationService>();
         applicationService.Setup(x => x.ConfirmB3Async(It.IsAny<Guid>(), It.IsAny<ConfirmB3ImportRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new B3ConfirmImportResponse(10));
-        applicationService.Setup(x => x.SyncB3Async(It.IsAny<Guid>(), It.IsAny<B3SyncRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new B3SyncResponse("B3", false, 10, "ok"));
         applicationService.Setup(x => x.ExtractB3Async(It.IsAny<Guid>(), It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new B3ExtractResponse("token", "02/2026", "holder", "doc", new B3ExtractTotals(0, 0, 0), [], [], [], "raw"));
 
-        var sync = new Mock<IB3SyncService>();
-        sync.Setup(x => x.GetConsentStatusAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new B3ConsentStatusResponse(true, "B3", DateTime.UtcNow, "ok"));
-        sync.Setup(x => x.GrantMockConsentAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new B3ConsentStatusResponse(true, "B3", DateTime.UtcNow, "ok"));
-
-        var controller = CreateB3Controller(applicationService: applicationService, b3Sync: sync);
+        var controller = CreateB3Controller(applicationService: applicationService);
         var file = BuildPdfFormFile();
 
         (await controller.Extract(new UploadB3ReportRequest { File = file }, CancellationToken.None)).Result.Should().BeOfType<OkObjectResult>();
         (await controller.Confirm(new ConfirmB3ImportRequest("token"), CancellationToken.None)).Result.Should().BeOfType<OkObjectResult>();
-        (await controller.GetConsent(CancellationToken.None)).Result.Should().BeOfType<OkObjectResult>();
-        (await controller.GrantConsentMock(CancellationToken.None)).Result.Should().BeOfType<OkObjectResult>();
-        (await controller.Sync(new B3SyncRequest(), CancellationToken.None)).Result.Should().BeOfType<OkObjectResult>();
     }
 
     [Fact]
@@ -203,12 +192,10 @@ public class InvestmentControllersTests
     }
 
     private static InvestmentB3Controller CreateB3Controller(
-        Mock<IInvestmentsApplicationService>? applicationService = null,
-        Mock<IB3SyncService>? b3Sync = null)
+        Mock<IInvestmentsApplicationService>? applicationService = null)
     {
         var controller = new InvestmentB3Controller(
-            applicationService?.Object ?? Mock.Of<IInvestmentsApplicationService>(),
-            b3Sync?.Object ?? Mock.Of<IB3SyncService>());
+            applicationService?.Object ?? Mock.Of<IInvestmentsApplicationService>());
 
         SetAuth(controller);
         return controller;

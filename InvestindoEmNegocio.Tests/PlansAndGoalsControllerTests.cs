@@ -73,8 +73,6 @@ public class PlansAndGoalsControllerTests
         var goal = new GoalResponse(goalId, "Meta", 1000m, 200m, 2026, null, GoalStatus.InProgress, DateTime.UtcNow, DateTime.UtcNow, 100m, null);
 
         var goalsService = new Mock<IGoalsService>();
-        goalsService.Setup(x => x.GetIncomeGoalAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(goal);
-        goalsService.Setup(x => x.UpsertIncomeGoalAsync(It.IsAny<Guid>(), It.IsAny<UpsertIncomeGoalRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(goal);
         goalsService.Setup(x => x.ListAsync(It.IsAny<Guid>(), It.IsAny<int?>(), It.IsAny<GoalStatus?>(), It.IsAny<CancellationToken>())).ReturnsAsync([goal]);
         goalsService.Setup(x => x.GetByIdAsync(It.IsAny<Guid>(), goalId, It.IsAny<CancellationToken>())).ReturnsAsync(goal);
         goalsService.Setup(x => x.CreateAsync(It.IsAny<Guid>(), It.IsAny<CreateGoalRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(goal);
@@ -83,14 +81,10 @@ public class PlansAndGoalsControllerTests
 
         var audit = new Mock<IAuditService>();
         var controller = new GoalsController(goalsService.Object, Mock.Of<IGoalProgressService>(), Mock.Of<IGoalOccurrenceService>(), audit.Object);
-        var incomeController = new IncomeGoalsController(goalsService.Object);
         SetAuth(controller, userId);
-        SetAuth(incomeController, userId);
 
         var request = new CreateGoalRequest("Meta", 1000m, 2026, null, GoalStatus.InProgress, 100m, 50m, null);
 
-        (await incomeController.Get(2026, CancellationToken.None)).Should().BeOfType<OkObjectResult>();
-        (await incomeController.Upsert(new UpsertIncomeGoalRequest(2026, 100m), CancellationToken.None)).Should().BeOfType<OkObjectResult>();
         (await controller.List(2026, null, new ListQuery(1, 10, "title", "asc"), CancellationToken.None)).Should().BeOfType<OkObjectResult>();
         (await controller.GetById(goalId, CancellationToken.None)).Should().BeOfType<OkObjectResult>();
         (await controller.Create(request, CancellationToken.None)).Should().BeOfType<CreatedResult>();
@@ -105,28 +99,21 @@ public class PlansAndGoalsControllerTests
     public async Task GoalsController_Should_Return_NotFound_NoContent_And_Map_ArgumentException()
     {
         var goalsService = new Mock<IGoalsService>();
-        goalsService.Setup(x => x.GetIncomeGoalAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync((GoalResponse?)null);
         goalsService.Setup(x => x.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync((GoalResponse?)null);
         goalsService.Setup(x => x.UpdateAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CreateGoalRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((GoalResponse?)null);
         goalsService.Setup(x => x.DeleteAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
         goalsService.Setup(x => x.CreateAsync(It.IsAny<Guid>(), It.IsAny<CreateGoalRequest>(), It.IsAny<CancellationToken>())).ThrowsAsync(new ArgumentException("invalido"));
-        goalsService.Setup(x => x.UpsertIncomeGoalAsync(It.IsAny<Guid>(), It.IsAny<UpsertIncomeGoalRequest>(), It.IsAny<CancellationToken>())).ThrowsAsync(new ArgumentException("invalido"));
 
         var controller = new GoalsController(goalsService.Object, Mock.Of<IGoalProgressService>(), Mock.Of<IGoalOccurrenceService>(), Mock.Of<IAuditService>());
-        var incomeController = new IncomeGoalsController(goalsService.Object);
         var userId = Guid.NewGuid();
         SetAuth(controller, userId);
-        SetAuth(incomeController, userId);
 
-        (await incomeController.Get(2026, CancellationToken.None)).Should().BeOfType<NoContentResult>();
         (await controller.GetById(Guid.NewGuid(), CancellationToken.None)).Should().BeOfType<NotFoundResult>();
         (await controller.Update(Guid.NewGuid(), new CreateGoalRequest("Meta", 1, 2026, null, GoalStatus.Planned, 0, 0, null), CancellationToken.None)).Should().BeOfType<NotFoundResult>();
         (await controller.Delete(Guid.NewGuid(), CancellationToken.None)).Should().BeOfType<NotFoundResult>();
 
         Func<Task> create = async () => await controller.Create(new CreateGoalRequest("Meta", 1, 2026, null, GoalStatus.Planned, 0, 0, null), CancellationToken.None);
-        Func<Task> upsert = async () => await incomeController.Upsert(new UpsertIncomeGoalRequest(2026, 100m), CancellationToken.None);
         await create.Should().ThrowAsync<AppProblemException>();
-        await upsert.Should().ThrowAsync<AppProblemException>();
     }
 
     private static void SetAuth(ControllerBase controller, Guid userId)

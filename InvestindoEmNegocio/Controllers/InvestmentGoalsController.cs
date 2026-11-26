@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/investments")]
 [Route("api/v1/investments")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureInvestmentsAccess)]
 public class InvestmentGoalsController(

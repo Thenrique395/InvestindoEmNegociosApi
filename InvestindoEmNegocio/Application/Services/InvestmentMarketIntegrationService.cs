@@ -9,7 +9,6 @@ namespace InvestindoEmNegocio.Application.Services;
 public sealed class InvestmentMarketIntegrationService(
     IMarketDataService marketDataService,
     IB3ImportService b3ImportService,
-    IB3SyncService b3SyncService,
     ILogger<InvestmentMarketIntegrationService> logger) : IInvestmentMarketIntegrationService
 {
     public async Task<MarketQuoteResponse> GetMarketQuoteAsync(string symbol, CancellationToken cancellationToken = default)
@@ -94,23 +93,6 @@ public sealed class InvestmentMarketIntegrationService(
         {
             logger.LogError(ex, "Erro ao confirmar importacao B3.");
             throw new AppProblemException("Erro interno do servidor.", "Não foi possível concluir a importação da B3.", StatusCodes.Status500InternalServerError);
-        }
-    }
-
-    public async Task<B3SyncResponse> SyncB3Async(Guid userId, B3SyncRequest request, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            return await b3SyncService.SyncAsync(userId, request, cancellationToken);
-        }
-        catch (ArgumentException ex)
-        {
-            throw new AppProblemException("Sincronização inválida", ex.Message, StatusCodes.Status400BadRequest);
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Erro ao sincronizar B3.");
-            throw new AppProblemException("Erro interno do servidor.", "Não foi possível sincronizar os dados da B3.", StatusCodes.Status500InternalServerError);
         }
     }
 

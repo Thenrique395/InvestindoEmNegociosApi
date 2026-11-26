@@ -57,3 +57,11 @@ public sealed record B3ExtractTrade(
     decimal AvgSellPrice);
 
 public sealed record B3ConfirmImportResponse(int Imported);
+
+public sealed record B3ImportSnapshot(
+    string? ReferenceMonth,
+    string? HolderName,
+    string? Document,
+    IReadOnlyList<B3ExtractPosition> Positions,
+    IReadOnlyList<B3ExtractIncome> Incomes,
+    IReadOnlyList<B3ExtractTrade> Trades);

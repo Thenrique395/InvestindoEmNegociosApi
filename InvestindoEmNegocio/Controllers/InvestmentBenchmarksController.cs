@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvestindoEmNegocio.Controllers;
 
 [ApiController]
-[Route("api/investments/benchmarks")]
 [Route("api/v1/investments/benchmarks")]
 [Authorize(Policy = AppAuthorizationPolicies.FeatureInvestmentsAccess)]
 public class InvestmentBenchmarksController(IInvestmentBenchmarksService benchmarksService) : ControllerBase
