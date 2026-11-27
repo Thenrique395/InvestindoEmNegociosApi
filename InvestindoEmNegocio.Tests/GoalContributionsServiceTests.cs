@@ -45,7 +45,7 @@ public class GoalContributionsServiceTests
     {
         var userId = Guid.NewGuid();
         var goalId = Guid.NewGuid();
-        var goal = new Goal(userId, Guid.NewGuid(), "Reserva", 1000, 2026, currentAmount: 900, status: GoalStatus.InProgress);
+        var goal = new Goal(userId, Guid.NewGuid(), "Reserva", 1000, 2026, currentAmount: 900, status: GoalStatus.InProgress, kind: GoalKind.Investment);
 
         var goalRepository = new Mock<IGoalRepository>();
         goalRepository
@@ -77,5 +77,49 @@ public class GoalContributionsServiceTests
             goalRepository?.Object ?? Mock.Of<IGoalRepository>(),
             goalContributionRepository?.Object ?? Mock.Of<IGoalContributionRepository>(),
             NullLogger<GoalContributionsService>.Instance);
+    }
+
+    [Theory]
+    [InlineData(GoalKind.Expense)]
+    [InlineData(GoalKind.Income)]
+    [InlineData(GoalKind.General)]
+    public async Task CreateAsync_Should_Reject_Contribution_When_Goal_Is_Not_Investment(GoalKind kind)
+    {
+        // O progresso dessas metas vem dos lançamentos; o aporte sumia sem aviso.
+        var userId = Guid.NewGuid();
+        var goalId = Guid.NewGuid();
+        var goal = new Goal(userId, Guid.NewGuid(), "Mercado", 1000, 2026, kind: kind);
+        var goalRepository = new Mock<IGoalRepository>();
+        goalRepository.Setup(x => x.GetByIdAsync(goalId, userId, It.IsAny<CancellationToken>())).ReturnsAsync(goal);
+        var contributionRepository = new Mock<IGoalContributionRepository>();
+
+        var act = () => BuildSut(goalRepository: goalRepository, goalContributionRepository: contributionRepository)
+            .CreateAsync(userId, goalId, new GoalContributionRequest(100, DateOnly.FromDateTime(DateTime.UtcNow), null));
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*meta de investimento*");
+        contributionRepository.Verify(x => x.AddAsync(It.IsAny<GoalContribution>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_Should_Reject_Contribution_When_Goal_Is_Archived()
+    {
+        var userId = Guid.NewGuid();
+        var goalId = Guid.NewGuid();
+        var goal = new Goal(userId, Guid.NewGuid(), "Reserva", 1000, 2026, status: GoalStatus.Archived, kind: GoalKind.Investment);
+        var goalRepository = new Mock<IGoalRepository>();
+        goalRepository.Setup(x => x.GetByIdAsync(goalId, userId, It.IsAny<CancellationToken>())).ReturnsAsync(goal);
+
+        var act = () => BuildSut(goalRepository: goalRepository).CreateAsync(userId, goalId, new GoalContributionRequest(100, DateOnly.FromDateTime(DateTime.UtcNow), null));
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*arquivada*");
+    }
+
+    [Fact]
+    public void Validator_Should_Reject_Future_Contribution_Date()
+    {
+        var validator = new InvestindoEmNegocio.Application.Validation.GoalContributionRequestValidator();
+
+        validator.Validate(new GoalContributionRequest(10, new DateOnly(2999, 1, 1), null)).IsValid.Should().BeFalse();
+        validator.Validate(new GoalContributionRequest(10, DateOnly.FromDateTime(DateTime.UtcNow), null)).IsValid.Should().BeTrue();
     }
 }

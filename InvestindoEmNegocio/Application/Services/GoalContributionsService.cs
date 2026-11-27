@@ -30,6 +30,11 @@ public class GoalContributionsService(
         var goal = await goalRepository.GetByIdAsync(goalId, userId, cancellationToken);
         if (goal is null) return null;
         if (goal.Status == GoalStatus.Canceled) throw new InvalidOperationException("Meta cancelada não aceita aportes.");
+        if (goal.Status == GoalStatus.Archived) throw new InvalidOperationException("Meta arquivada não aceita aportes.");
+        // Só a meta de investimento soma aportes (GoalRealizedReader); nas de despesa e receita o
+        // progresso vem dos lançamentos e o aporte sumia sem aviso. A tela já só oferece para investimento.
+        if (goal.Kind != GoalKind.Investment)
+            throw new InvalidOperationException("Aporte só existe em meta de investimento; metas de despesa e receita acompanham os lançamentos.");
 
         var restante = goal.TargetAmount - goal.CurrentAmount;
         if (restante <= 0) throw new InvalidOperationException("Meta já atingiu o valor alvo.");
