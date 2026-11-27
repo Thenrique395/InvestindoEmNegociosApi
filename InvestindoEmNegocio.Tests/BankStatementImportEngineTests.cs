@@ -69,4 +69,46 @@ public class BankStatementImportEngineTests
         captured.Should().HaveCount(1);
         captured[0].Description.Should().Be("Salário");
     }
+
+    [Fact]
+    public async Task ImportAsync_Should_Keep_Identical_Purchases_And_Not_Duplicate_On_Reimport()
+    {
+        // Duas compras iguais no mesmo dia, sem id externo, são compras diferentes. Antes a 2ª
+        // virava "duplicada" e sumia do saldo (achado pela bateria contra a API real).
+        var userId = Guid.NewGuid();
+        var account = new Account(userId, Guid.NewGuid(), "Conta", AccountType.Checking, 0);
+        var accountRepository = new Mock<IAccountRepository>();
+        accountRepository.Setup(x => x.GetByIdAsync(account.Id, userId, It.IsAny<CancellationToken>())).ReturnsAsync(account);
+
+        var gravadas = new List<AccountTransaction>();
+        var transactionRepository = new Mock<IAccountTransactionRepository>();
+        transactionRepository
+            .Setup(x => x.ListBySourceAsync(userId, "BankStatementImport", It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, string _, IEnumerable<Guid> ids, CancellationToken _) =>
+                gravadas.Where(t => t.SourceId.HasValue && ids.Contains(t.SourceId.Value)).ToList());
+        transactionRepository
+            .Setup(x => x.AddAsync(It.IsAny<AccountTransaction>(), It.IsAny<CancellationToken>()))
+            .Callback<AccountTransaction, CancellationToken>((tx, _) => gravadas.Add(tx))
+            .Returns(Task.CompletedTask);
+
+        var sut = new BankStatementImportEngine(
+            accountRepository.Object, transactionRepository.Object, new ImportIdentityEngine(),
+            Mock.Of<ICategorizationService>(), Mock.Of<IRecurrenceDetectorService>(),
+            NullLogger<BankStatementImportEngine>.Instance);
+        var extrato = new BankStatementImportRequest(account.Id, true,
+        [
+            new BankStatementImportItemDto("2026-11-06T00:00:00Z", 250.35m, AccountTransactionKind.Debit, "Mercado", null, null, null),
+            new BankStatementImportItemDto("2026-11-06T00:00:00Z", 250.35m, AccountTransactionKind.Debit, "Mercado", null, null, null),
+            new BankStatementImportItemDto("2026-11-05T00:00:00Z", 3000m, AccountTransactionKind.Credit, "Salario", null, null, null)
+        ]);
+
+        var primeira = await sut.ImportAsync(userId, extrato, CancellationToken.None);
+        var segunda = await sut.ImportAsync(userId, extrato, CancellationToken.None);
+
+        primeira.Created.Should().Be(3);
+        primeira.Skipped.Should().Be(0);
+        segunda.Created.Should().Be(0, "reimportar o mesmo arquivo não pode duplicar");
+        segunda.Skipped.Should().Be(3);
+        gravadas.Select(t => t.SourceId).Distinct().Should().HaveCount(3);
+    }
 }

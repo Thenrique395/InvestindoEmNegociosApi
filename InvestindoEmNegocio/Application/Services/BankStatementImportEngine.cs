@@ -26,13 +26,22 @@ public sealed class BankStatementImportEngine(
         if (items.Count == 0)
             return [];
 
-        var duplicateIds = await LoadExistingSourceIdsAsync(userId, accountId, items, cancellationToken);
-        var preview = new List<BankStatementPreviewItemDto>(items.Count);
-        foreach (var item in items)
+        List<Guid>? sourceIds = null;
+        var duplicateIds = new HashSet<Guid>();
+        if (accountId.HasValue)
         {
-            var sourceId = accountId.HasValue
-                ? BuildSourceId(accountId.Value, userId, item)
-                : Guid.Empty;
+            var account = await accountRepository.GetByIdAsync(accountId.Value, userId, cancellationToken)
+                ?? throw new InvalidOperationException("Conta selecionada não encontrada.");
+            // Mesma identidade da importação (normalizada e com as repetições numeradas).
+            sourceIds = BuildSourceIds(account.Id, userId, items.Select(NormalizeItem).ToList());
+            duplicateIds = await LoadExistingSourceIdsAsync(userId, sourceIds, cancellationToken);
+        }
+
+        var preview = new List<BankStatementPreviewItemDto>(items.Count);
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            var sourceId = sourceIds?[index] ?? Guid.Empty;
             var suggestion = item.Kind == Domain.Enums.AccountTransactionKind.Debit
                 ? await categorizationService.SuggestAsync(userId, Domain.Enums.MoneyType.Expense, item.Description, cancellationToken)
                 : await categorizationService.SuggestAsync(userId, Domain.Enums.MoneyType.Income, item.Description, cancellationToken);
@@ -70,16 +79,18 @@ public sealed class BankStatementImportEngine(
         if (!account.IsActive)
             throw new InvalidOperationException("Conta selecionada está inativa.");
 
-        var existingSourceIds = await LoadExistingSourceIdsAsync(userId, account.Id, request.Items, cancellationToken);
+        var normalizedItems = request.Items.Select(NormalizeItem).ToList();
+        var sourceIds = BuildSourceIds(account.Id, userId, normalizedItems);
+        var existingSourceIds = await LoadExistingSourceIdsAsync(userId, sourceIds, cancellationToken);
         var created = 0;
         var skipped = 0;
 
-        foreach (var item in request.Items)
+        for (var index = 0; index < normalizedItems.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var normalized = NormalizeItem(item);
-            var sourceId = BuildSourceId(account.Id, userId, normalized);
+            var normalized = normalizedItems[index];
+            var sourceId = sourceIds[index];
             if (request.SkipDuplicates && existingSourceIds.Contains(sourceId))
             {
                 skipped++;
@@ -129,26 +140,16 @@ public sealed class BankStatementImportEngine(
 
     private async Task<HashSet<Guid>> LoadExistingSourceIdsAsync(
         Guid userId,
-        Guid? accountId,
-        IReadOnlyList<BankStatementImportItemDto> items,
+        IReadOnlyList<Guid> sourceIds,
         CancellationToken cancellationToken)
     {
-        if (!accountId.HasValue || items.Count == 0)
+        if (sourceIds.Count == 0)
             return [];
-
-        var account = await accountRepository.GetByIdAsync(accountId.Value, userId, cancellationToken);
-        if (account is null)
-            throw new InvalidOperationException("Conta selecionada não encontrada.");
-
-        var sourceIds = items
-            .Select(item => BuildSourceId(account.Id, userId, NormalizeItem(item)))
-            .Distinct()
-            .ToList();
 
         var existing = await accountTransactionRepository.ListBySourceAsync(
             userId,
             SourceType,
-            sourceIds,
+            sourceIds.Distinct().ToList(),
             cancellationToken) ?? [];
 
         return existing
@@ -173,6 +174,33 @@ public sealed class BankStatementImportEngine(
             ExternalId = string.IsNullOrWhiteSpace(item.ExternalId) ? null : item.ExternalId.Trim(),
             Type = string.IsNullOrWhiteSpace(item.Type) ? null : item.Type.Trim()
         };
+    }
+
+    /// <summary>
+    /// Identidade de cada linha do extrato. Duas compras iguais no mesmo dia (mesmo valor e
+    /// descrição, sem id externo) são compras diferentes: a 1ª mantém o id de sempre e as
+    /// seguintes ganham um id derivado da posição entre as repetidas. Reimportar o mesmo
+    /// arquivo gera os mesmos ids e continua sem duplicar.
+    /// </summary>
+    private List<Guid> BuildSourceIds(Guid accountId, Guid userId, IReadOnlyList<BankStatementImportItemDto> items)
+    {
+        var ocorrencias = new Dictionary<Guid, int>();
+        var ids = new List<Guid>(items.Count);
+        foreach (var item in items)
+        {
+            var baseId = BuildSourceId(accountId, userId, item);
+            var n = ocorrencias.GetValueOrDefault(baseId);
+            ocorrencias[baseId] = n + 1;
+            ids.Add(n == 0 ? baseId : DeriveOccurrenceId(baseId, n));
+        }
+        return ids;
+    }
+
+    private static Guid DeriveOccurrenceId(Guid baseId, int occurrence)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{baseId:N}#{occurrence}"));
+        return new Guid(hash.AsSpan(0, 16));
     }
 
     private Guid BuildSourceId(Guid accountId, Guid userId, BankStatementImportItemDto item)
