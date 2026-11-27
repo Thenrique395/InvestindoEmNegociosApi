@@ -55,6 +55,27 @@ public class InvoiceParserFactoryTests
     }
 
     [Fact]
+    public void Datas_Na_Mesma_Linha_Usam_A_Data_Depois_De_Cada_Rotulo()
+    {
+        // Colunas do cabeçalho juntas numa linha só, como sai de muitos PDFs.
+        var raw = "FATURA BRADESCO vencimento 10/03/2026 fechamento 02/03/2026 Total a pagar R$ 33,20\n05/03 FARMACIA 33,20";
+
+        var response = Parse(raw);
+
+        response.DueDate.Should().Be("10/03/2026");
+        response.CloseDate.Should().Be("02/03/2026", "antes o fechamento repetia a primeira data da linha (o vencimento)");
+    }
+
+    [Fact]
+    public void Data_Antes_Do_Rotulo_Continua_Sendo_Lida()
+    {
+        var response = Parse("FATURA BANCO X\n02/03/2026 fechamento\nvencimento 10/03/2026\nTotal a pagar R$ 10,00");
+
+        response.CloseDate.Should().Be("02/03/2026");
+        response.DueDate.Should().Be("10/03/2026");
+    }
+
+    [Fact]
     public void GenericParser_Should_Be_Used_For_Unknown_Bank_And_Extract_Core_Fields()
     {
         var raw = """

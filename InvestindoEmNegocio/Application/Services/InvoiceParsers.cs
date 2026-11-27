@@ -60,7 +60,12 @@ internal static class InvoiceParseCommon
         var regex = new Regex($"({labelPattern})", RegexOptions.IgnoreCase);
         foreach (var line in lines)
         {
-            if (!regex.IsMatch(line)) continue;
+            var label = regex.Match(line);
+            if (!label.Success) continue;
+            // A extração do PDF costuma juntar colunas ("Vencimento 10/03/2026 Fechamento 02/03/2026"):
+            // vale a data que vem depois do rótulo; a primeira da linha só se não houver nenhuma depois.
+            var afterLabel = DateRegex.Match(line, label.Index + label.Length);
+            if (afterLabel.Success) return afterLabel.Groups[1].Value;
             var match = DateRegex.Match(line);
             if (match.Success) return match.Groups[1].Value;
         }
