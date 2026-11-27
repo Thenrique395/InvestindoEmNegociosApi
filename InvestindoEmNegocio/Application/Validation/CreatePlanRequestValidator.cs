@@ -8,6 +8,12 @@ public sealed class CreatePlanRequestValidator : AbstractValidator<CreatePlanReq
 {
     public CreatePlanRequestValidator()
     {
+        // Datas fora disso são erro de digitação; uma recorrência começando no ano 1 geraria
+        // dezenas de milhares de parcelas.
+        RuleFor(x => x.StartDate)
+            .InclusiveBetween(new DateOnly(2000, 1, 1), new DateOnly(2100, 12, 31))
+            .WithMessage("Data inicial deve estar entre 2000 e 2100.");
+
         RuleFor(x => x.Title)
             .NotEmpty().WithMessage("Título do plano é obrigatório.")
             .MaximumLength(120).WithMessage("Título do plano deve ter no máximo 120 caracteres.");

@@ -32,6 +32,7 @@ public class PlansService(
 
     public async Task<PlanResponse> CreateAsync(Guid userId, CreatePlanRequest request, CancellationToken cancellationToken = default)
     {
+        await EnsureCategoryAsync(request.CategoryId, userId, request.Type, cancellationToken);
         // Compra parcelada informada pelo total: o plano guarda o valor-base da parcela e a
         // diferença de centavos vai para a 1ª parcela (ver InstallmentSplitter).
         IReadOnlyList<decimal>? valoresParcelas = null;
@@ -110,6 +111,7 @@ public class PlansService(
 
         var plan = await planRepository.GetByIdAsync(id, userId, cancellationToken);
         if (plan is null) return null;
+        await EnsureCategoryAsync(request.CategoryId, userId, request.Type, cancellationToken);
 
         /*
          * Editar a recorrência inteira PRESERVA o que já foi pago.
@@ -235,6 +237,24 @@ public class PlansService(
     /// Nome da categoria para o histórico. Categoria padrão do sistema e categoria
     /// do usuário vêm por caminhos diferentes; o histórico só quer o nome.
     /// </summary>
+    /// <summary>
+    /// A categoria tem que existir e ser do usuário ou do sistema. Sem isto, um id inexistente
+    /// estourava a chave estrangeira (500) e o id de categoria de OUTRO usuário era aceito.
+    /// </summary>
+    private async Task EnsureCategoryAsync(Guid? categoryId, Guid userId, MoneyType type, CancellationToken cancellationToken)
+    {
+        if (!categoryId.HasValue) return;
+
+        var categoria = await categoryRepository.GetByIdForUserAsync(categoryId.Value, userId, cancellationToken)
+            ?? await categoryRepository.GetDefaultByIdAsync(categoryId.Value, cancellationToken);
+        if (categoria is null)
+            throw new ArgumentException("Categoria não encontrada.");
+        if (categoria.AppliesTo.HasValue && categoria.AppliesTo.Value != type)
+            throw new ArgumentException(type == MoneyType.Expense
+                ? "Essa categoria é de receita; escolha uma categoria de despesa."
+                : "Essa categoria é de despesa; escolha uma categoria de receita.");
+    }
+
     private async Task<string?> ResolveCategoryNameAsync(Guid? categoryId, Guid userId, CancellationToken cancellationToken)
     {
         if (!categoryId.HasValue) return null;

@@ -1,0 +1,97 @@
+using FluentAssertions;
+using InvestindoEmNegocio.Application.DTOs;
+using InvestindoEmNegocio.Application.Interfaces;
+using InvestindoEmNegocio.Application.Services;
+using InvestindoEmNegocio.Application.Validation;
+using InvestindoEmNegocio.Domain.Entities;
+using InvestindoEmNegocio.Domain.Enums;
+using InvestindoEmNegocio.Domain.Repositories;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+
+namespace InvestindoEmNegocio.Tests;
+
+/// <summary>
+/// Achados da bateria contra a API real (scripts/homologacao-local/bateria-api.py, parte C):
+/// entradas que respondiam 500 ou eram aceitas sem fazer sentido.
+/// </summary>
+public class BateriaRegressionTests
+{
+    private static readonly Guid UserId = Guid.NewGuid();
+    private static readonly DateOnly Hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+
+    private static (PlansService sut, Mock<IMoneyPlanRepository> plans) Sut(Category? doUsuario = null, Category? padrao = null)
+    {
+        var categories = new Mock<ICategoryRepository>();
+        categories.Setup(x => x.GetByIdForUserAsync(It.IsAny<Guid>(), UserId, It.IsAny<CancellationToken>())).ReturnsAsync(doUsuario);
+        categories.Setup(x => x.GetDefaultByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(padrao);
+        var space = new Mock<ICurrentSpaceAccessor>();
+        space.Setup(x => x.RequireSpaceId()).Returns(Guid.NewGuid());
+        var plans = new Mock<IMoneyPlanRepository>();
+        var sut = new PlansService(
+            plans.Object, Mock.Of<IMoneyInstallmentRepository>(), Mock.Of<IMoneyPaymentRepository>(),
+            Mock.Of<IAccountTransactionRepository>(), Mock.Of<ICardRepository>(), categories.Object,
+            space.Object, Mock.Of<IPlanHistoryService>(), NullLogger<PlansService>.Instance);
+        return (sut, plans);
+    }
+
+    private static CreatePlanRequest Despesa(Guid? categoryId) =>
+        new(MoneyType.Expense, "Mercado", 50m, ScheduleType.OneTime, Hoje, CategoryId: categoryId);
+
+    [Fact]
+    public async Task Categoria_Inexistente_Ou_De_Outro_Usuario_E_Recusada()
+    {
+        // O repositório filtra por usuário: a categoria de outra pessoa chega aqui como "não achada".
+        var (sut, plans) = Sut(doUsuario: null, padrao: null);
+
+        var act = () => sut.CreateAsync(UserId, Despesa(Guid.NewGuid()));
+
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("Categoria não encontrada.");
+        plans.Verify(x => x.AddAsync(It.IsAny<MoneyPlan>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Categoria_De_Receita_Em_Despesa_E_Recusada()
+    {
+        var (sut, plans) = Sut(doUsuario: new Category(UserId, "Salário extra", MoneyType.Income));
+
+        var act = () => sut.CreateAsync(UserId, Despesa(Guid.NewGuid()));
+
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*categoria de despesa*");
+        plans.Verify(x => x.AddAsync(It.IsAny<MoneyPlan>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Categoria_Do_Sistema_Do_Mesmo_Tipo_E_Aceita()
+    {
+        var (sut, plans) = Sut(padrao: new Category(null, "Alimentação", MoneyType.Expense));
+
+        await sut.CreateAsync(UserId, Despesa(Guid.NewGuid()));
+
+        plans.Verify(x => x.AddAsync(It.IsAny<MoneyPlan>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(1999, 12, 31)]
+    [InlineData(2101, 1, 1)]
+    public void Data_Inicial_Fora_De_2000_A_2100_E_Invalida(int ano, int mes, int dia)
+    {
+        var request = new CreatePlanRequest(MoneyType.Expense, "X", 10m, ScheduleType.OneTime, new DateOnly(ano, mes, dia));
+
+        new CreatePlanRequestValidator().Validate(request).IsValid.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(1_000_000_000_000, "BRL", false)]
+    [InlineData(999_999_999_999.99, "BRL", true)]
+    [InlineData(100, "XYZ1", false)]
+    [InlineData(100, "brl", false)]
+    [InlineData(100, "USD", true)]
+    public void Conta_Respeita_Limite_Do_Banco_E_Codigo_De_Moeda(decimal saldo, string moeda, bool valido)
+    {
+        var request = new AccountRequest("Conta", AccountType.Checking, saldo, true, moeda);
+
+        new AccountRequestValidator().Validate(request).IsValid.Should().Be(valido);
+    }
+}
