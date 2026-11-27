@@ -11,6 +11,7 @@ public sealed class ConfirmB3ImportRequestValidator : AbstractValidator<ConfirmB
             .NotEmpty().WithMessage("Token de importação é obrigatório.");
 
         RuleFor(x => x.Strategy)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("Estratégia de importação é obrigatória.")
             .Must(value => value.Equals("merge", StringComparison.OrdinalIgnoreCase) || value.Equals("replace", StringComparison.OrdinalIgnoreCase))
             .WithMessage("Estratégia de importação deve ser merge ou replace.");

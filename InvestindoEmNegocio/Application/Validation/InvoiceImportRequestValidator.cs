@@ -16,6 +16,7 @@ public sealed class InvoiceImportRequestValidator : AbstractValidator<InvoiceImp
             .When(x => x.CategoryId.HasValue);
 
         RuleFor(x => x.Items)
+            .Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("Itens da fatura são obrigatórios.")
             .Must(items => items.Count > 0).WithMessage("Informe ao menos um item da fatura.");
 

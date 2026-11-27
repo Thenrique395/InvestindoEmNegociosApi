@@ -11,6 +11,7 @@ public sealed class BankStatementImportRequestValidator : AbstractValidator<Bank
             .NotEmpty().WithMessage("Conta é obrigatória.");
 
         RuleFor(x => x.Items)
+            .Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("Itens do extrato são obrigatórios.")
             .Must(items => items.Count > 0).WithMessage("Informe ao menos um item do extrato.");
 

@@ -14,6 +14,7 @@ public sealed class UpdatePreferencesRequestValidator : AbstractValidator<Update
             .Matches("^[A-Za-z]{3}$").WithMessage("Moeda deve seguir o padrão ISO de 3 letras.");
 
         RuleFor(x => x.Locales)
+            .Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("Lista de localizações é obrigatória.")
             .Must(x => x.Count > 0).WithMessage("Informe ao menos uma localização.")
             .Must(x => x.All(loc => !string.IsNullOrWhiteSpace(loc))).WithMessage("As localizações não podem ser vazias.");
