@@ -26,6 +26,15 @@ public static class ExceptionHandlingExtensions
                     detail = appProblem.Detail;
                     code = appProblem.Code;
                 }
+                else if (exception is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+                {
+                    // Duas operações gravaram o mesmo registro ao mesmo tempo (token de concorrência):
+                    // a segunda não pode sobrescrever a primeira. É conflito, não falha de servidor.
+                    statusCode = StatusCodes.Status409Conflict;
+                    title = "Alteração simultânea";
+                    detail = "Este registro foi alterado por outra operação ao mesmo tempo. Atualize a tela e tente de novo.";
+                    code = "concurrent_update";
+                }
                 else if (exception is UnauthorizedAccessException)
                 {
                     // Rede de segurança: antes, só quem passasse `unauthorizedAccessTitle` em

@@ -164,6 +164,23 @@ public class InstallmentsService(
         {
             await paymentRepository.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Mesma chave: a outra requisição era a mesma intenção e já gravou — é sucesso.
+            if (idempotencyKey is not null)
+            {
+                var mesmaIntencao = await paymentRepository.GetByIdempotencyKeyAsync(userId, idempotencyKey, cancellationToken);
+                if (mesmaIntencao is not null && mesmaIntencao.Id != payment.Id) return true;
+            }
+            // Outro pagamento (com outra chave) gravou esta parcela no mesmo instante. Sem este
+            // controle, os dois liam o mesmo saldo em aberto e a parcela era paga duas vezes.
+            _logger.LogWarning("Installment payment concurrency conflict {UserId} {InstallmentId}", userId, installmentId);
+            throw new AppProblemException(
+                "Pagamento simultâneo",
+                "Outro pagamento desta parcela foi registrado ao mesmo tempo. Atualize a lista e confira antes de pagar de novo.",
+                StatusCodes.Status409Conflict,
+                code: "installment_payment_conflict");
+        }
         catch (DbUpdateException) when (idempotencyKey is not null)
         {
             // Corrida: duas requisições com a mesma chave passaram pelas checagens juntas e o

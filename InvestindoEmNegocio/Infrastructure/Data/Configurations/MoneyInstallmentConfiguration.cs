@@ -36,7 +36,10 @@ public class MoneyInstallmentConfiguration : IEntityTypeConfiguration<MoneyInsta
             .HasColumnType("date");
 
         builder.Property(i => i.CreatedAt).IsRequired();
-        builder.Property(i => i.UpdatedAt).IsRequired();
+        // Controle otimista: pagamento, estorno e antecipação sempre mudam UpdatedAt. Duas gravações
+        // simultâneas na mesma parcela (ex.: dois pagamentos com chaves diferentes) não passam mais
+        // juntas — a segunda falha e vira 409, em vez de pagar além do valor.
+        builder.Property(i => i.UpdatedAt).IsRequired().IsConcurrencyToken();
         builder.Property(i => i.DeletedAt);
 
         builder.Property(i => i.SpaceId).IsRequired();
