@@ -93,6 +93,15 @@ public sealed class DataPortabilityExportService(
                 .Where(x => x.UserId == userId)
                 .Select(x => new MoneyPaymentData(x.Id, x.InstallmentId, x.PaidAt, x.PaidAmount, x.MethodId, x.Note, x.CreatedAt))
                 .ToListAsync(cancellationToken),
+            Accounts = await dbContext.Accounts.AsNoTracking()
+                .Where(x => x.UserId == userId && x.DeletedAt == null)
+                .Select(x => new AccountData(x.Id, x.Name, x.Type, x.InitialBalance, x.Currency, x.IsActive, x.CreatedAt, x.UpdatedAt))
+                .ToListAsync(cancellationToken),
+            AccountTransactions = await dbContext.AccountTransactions.AsNoTracking()
+                .Where(x => x.UserId == userId && x.DeletedAt == null)
+                .Select(x => new AccountTransactionData(x.Id, x.AccountId, x.OccurredAt, x.Kind, x.Amount, x.Description,
+                    x.SourceType, x.SourceId, x.CreatedAt))
+                .ToListAsync(cancellationToken),
             InvestmentGoal = await dbContext.InvestmentGoals.AsNoTracking()
                 .Where(x => x.UserId == userId)
                 .Select(x => new InvestmentGoalData(x.Id, x.TargetAmount, x.CreatedAt, x.UpdatedAt))

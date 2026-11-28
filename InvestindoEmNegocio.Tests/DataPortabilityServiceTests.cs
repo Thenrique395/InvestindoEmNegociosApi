@@ -36,6 +36,29 @@ public class DataPortabilityServiceTests
     }
 
     [Fact]
+    public async Task ExportAsync_Should_Include_Accounts_And_Their_Transactions()
+    {
+        // Portabilidade: saldos, transferências e extratos importados ficavam fora do arquivo.
+        await using var dbContext = CreateDbContext();
+        var userId = Guid.NewGuid();
+        var conta = new Account(userId, Guid.NewGuid(), "Conta corrente", AccountType.Checking, 500m);
+        dbContext.Accounts.Add(conta);
+        dbContext.AccountTransactions.Add(new AccountTransaction(conta.Id, userId, conta.SpaceId, DateTime.UtcNow,
+            AccountTransactionKind.Debit, 42.5m, "Padaria", "BankStatementImport", Guid.NewGuid()));
+        await dbContext.SaveChangesAsync();
+        var sut = BuildSut(dbContext, new MemoryCache(new MemoryCacheOptions()), Options.Create(new DataPortabilityOptions()));
+
+        var export = await sut.ExportAsync(userId, CancellationToken.None);
+
+        var json = JsonDocument.Parse(export.Content).RootElement;
+        var contas = json.EnumerateObject().First(p => p.Name.Equals("Accounts", StringComparison.OrdinalIgnoreCase)).Value;
+        var movimentos = json.EnumerateObject().First(p => p.Name.Equals("AccountTransactions", StringComparison.OrdinalIgnoreCase)).Value;
+        contas.GetArrayLength().Should().Be(1);
+        movimentos.GetArrayLength().Should().Be(1);
+        Encoding.UTF8.GetString(export.Content).Should().Contain("Conta corrente").And.Contain("Padaria");
+    }
+
+    [Fact]
     public async Task ImportAsync_Should_Return_Zero_For_Empty_Snapshot()
     {
         await using var dbContext = CreateDbContext();

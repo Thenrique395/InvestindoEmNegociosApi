@@ -31,6 +31,10 @@ public sealed class UserDataSnapshot
     public List<MoneyPlanData> Plans { get; init; } = [];
     public List<MoneyInstallmentData> Installments { get; init; } = [];
     public List<MoneyPaymentData> Payments { get; init; } = [];
+    // Contas e movimentações (saldos, transferências, extratos importados). Antes ficavam de
+    // fora da exportação — portabilidade incompleta para quem usa o plano Controle.
+    public List<AccountData> Accounts { get; init; } = [];
+    public List<AccountTransactionData> AccountTransactions { get; init; } = [];
     public InvestmentGoalData? InvestmentGoal { get; init; }
     public InvestmentAllocationTargetData? InvestmentAllocationTarget { get; init; }
     public List<InvestmentPositionData> InvestmentPositions { get; init; } = [];
@@ -64,6 +68,27 @@ public sealed record UserProfileData(
 );
 
 public sealed record CategoryData(Guid Id, string Name, MoneyType? AppliesTo, bool IsActive, DateTime CreatedAt);
+
+public sealed record AccountData(
+    Guid Id,
+    string Name,
+    AccountType Type,
+    decimal InitialBalance,
+    string Currency,
+    bool IsActive,
+    DateTime CreatedAt,
+    DateTime UpdatedAt);
+
+public sealed record AccountTransactionData(
+    Guid Id,
+    Guid AccountId,
+    DateTime OccurredAt,
+    AccountTransactionKind Kind,
+    decimal Amount,
+    string Description,
+    string? SourceType,
+    Guid? SourceId,
+    DateTime CreatedAt);
 
 public sealed record CardData(
     Guid Id,
