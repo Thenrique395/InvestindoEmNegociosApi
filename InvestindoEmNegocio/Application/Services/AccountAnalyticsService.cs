@@ -562,7 +562,17 @@ public class AccountAnalyticsService(
             .GroupBy(p => p.InstallmentId)
             .ToDictionary(g => g.Key, g => g.Sum(p => p.PaidAmount));
 
+        // Recorrência futura não é dívida: o aluguel dos próximos 5 anos ainda não aconteceu
+        // (antes um streaming de 39,90 virava 2.394 em "outras obrigações" e derrubava o patrimônio).
+        // Da recorrência entram só os meses até o fim do mês corrente, atrasados incluídos.
+        // Compra parcelada, conta avulsa e empréstimo continuam inteiros: já foram contratados.
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var fimDoMes = new DateOnly(hoje.Year, hoje.Month, DateTime.DaysInMonth(hoje.Year, hoje.Month));
+
         var debtItems = openInstallments
+            .Where(installment =>
+                planLookup.GetValueOrDefault(installment.PlanId)?.Schedule != Domain.Enums.ScheduleType.Recurring
+                || installment.DueDate <= fimDoMes)
             .Select(installment =>
             {
                 var plan = planLookup.GetValueOrDefault(installment.PlanId);
