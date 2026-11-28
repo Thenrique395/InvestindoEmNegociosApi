@@ -291,11 +291,14 @@ public static class ServiceCollectionExtensions
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Connection string 'Default' não configurada.");
 
-        services.AddDbContext<InvestDbContext>(options =>
+        services.AddMemoryCache();
+        services.AddScoped<AnalyticsCacheInvalidationInterceptor>();
+        services.AddDbContext<InvestDbContext>((sp, options) =>
             options.UseNpgsql(connectionString, npgsqlOptions =>
             {
                 npgsqlOptions.MigrationsAssembly(typeof(InvestDbContext).Assembly.GetName().Name);
-            }));
+            })
+            .AddInterceptors(sp.GetRequiredService<AnalyticsCacheInvalidationInterceptor>()));
         services.AddScoped<IInvestDbContext>(sp => sp.GetRequiredService<InvestDbContext>());
 
         services.AddHealthChecks()

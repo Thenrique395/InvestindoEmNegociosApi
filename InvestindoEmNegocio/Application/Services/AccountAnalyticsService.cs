@@ -35,7 +35,7 @@ public class AccountAnalyticsService(
     private string CacheKey(Guid userId, string method, string? period = null, DateOnly? date = null, int? months = null)
     {
         var spaceKey = currentSpaceAccessor.SpaceId?.ToString("N") ?? "all-spaces";
-        var key = $"analytics:{userId}:{spaceKey}:{method}";
+        var key = $"analytics:{userId}:{AnalyticsCacheVersion.Current(cache, userId)}:{spaceKey}:{method}";
         if (period is not null) key += $":{period}";
         if (date is not null) key += $":{date:yyyy-MM-dd}";
         if (months is not null) key += $":{months}";
