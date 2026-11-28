@@ -33,5 +33,7 @@ docs/*.pdf
 !/InvestindoEmNegocio/wwwroot/uploads/avatars/.gitkeep
 /InvestindoEmNegocio/wwwroot/uploads/receipts/*
 !/InvestindoEmNegocio/wwwroot/uploads/receipts/.gitkeep
+# Comprovantes privados (ReceiptStorageService grava em storage/receipts): nunca versionar arquivos de usuário.
+/InvestindoEmNegocio/storage/
 perf/config/local.json
 perf/results/*.json
