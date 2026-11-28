@@ -306,4 +306,20 @@ public class AdminUsersServiceTests
 
         await act.Should().ThrowAsync<InvestindoEmNegocio.Application.Exceptions.AppProblemException>().WithMessage("*próprio acesso*");
     }
+
+    [Fact]
+    public async Task DeleteAsync_Should_Use_The_Full_Account_Deletion()
+    {
+        // Antes: só removia a linha do usuário (dados órfãos, arquivos no disco, assinatura ainda cobrada).
+        var users = new Mock<IUserRepository>(MockBehavior.Strict);
+        var privacy = new Mock<IUserPrivacyCenterService>();
+        var sut = new AdminUsersService(users.Object, Mock.Of<IUserSubscriptionRepository>(), Mock.Of<IUserFeatureOverrideRepository>(),
+            Mock.Of<IUserSessionService>(), Mock.Of<IAuditService>(), privacy.Object);
+        var alvo = Guid.NewGuid();
+        var admin = Guid.NewGuid();
+
+        await sut.DeleteAsync(alvo, admin, CancellationToken.None);
+
+        privacy.Verify(x => x.DeleteAccountByAdminAsync(alvo, admin, It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

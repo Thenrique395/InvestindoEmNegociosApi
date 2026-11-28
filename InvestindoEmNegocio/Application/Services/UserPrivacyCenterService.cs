@@ -132,8 +132,26 @@ public sealed class UserPrivacyCenterService(
                 StatusCodes.Status400BadRequest);
         }
 
+        await DeleteAccountAsync(user, actorUserId: userId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Exclusão pelo admin: o mesmo caminho da exclusão pelo próprio usuário. Antes o admin só
+    /// removia a linha do usuário — lançamentos, contas e arquivos ficavam órfãos e a assinatura
+    /// paga continuava sendo cobrada no gateway (achado pela bateria, parte I).
+    /// </summary>
+    public async Task DeleteAccountByAdminAsync(Guid userId, Guid adminUserId, CancellationToken cancellationToken = default)
+    {
+        var user = await userRepository.GetByIdAsync(userId, cancellationToken)
+            ?? throw new AppProblemException("Usuário não encontrado", "Usuário não encontrado.", StatusCodes.Status404NotFound);
+        await DeleteAccountAsync(user, actorUserId: adminUserId, cancellationToken);
+    }
+
+    private async Task DeleteAccountAsync(Domain.Entities.User user, Guid actorUserId, CancellationToken cancellationToken)
+    {
+        var userId = user.Id;
         // COR-8: cancela a cobrança recorrente ANTES de apagar qualquer coisa. Se o gateway falhar,
-        // a exclusão para aqui: melhor o usuário tentar de novo do que ficar com cobrança órfã.
+        // a exclusão para aqui: melhor tentar de novo do que ficar com cobrança órfã.
         if (subscriptionManagement is not null)
             await subscriptionManagement.CancelForAccountDeletionAsync(userId, cancellationToken);
 
@@ -142,7 +160,7 @@ public sealed class UserPrivacyCenterService(
         await RemoveUserDataAsync(userId, cancellationToken);
         user.Anonymize(now);
         await userRepository.SaveChangesAsync(cancellationToken);
-        await auditService.LogAsync(userId, "ACCOUNT_ANONYMIZED", "User", userId.ToString(), null, null, $"deletedAt={now:u}", cancellationToken);
+        await auditService.LogAsync(actorUserId, "ACCOUNT_ANONYMIZED", "User", userId.ToString(), null, null, $"deletedAt={now:u}", cancellationToken);
         await fileCleanup.DeleteUserFilesAsync(userId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

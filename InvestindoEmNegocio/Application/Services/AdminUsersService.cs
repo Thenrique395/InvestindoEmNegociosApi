@@ -16,7 +16,8 @@ public sealed class AdminUsersService(
     IUserSubscriptionRepository userSubscriptionRepository,
     IUserFeatureOverrideRepository featureOverrideRepository,
     IUserSessionService userSessionService,
-    IAuditService auditService) : IAdminUsersService
+    IAuditService auditService,
+    IUserPrivacyCenterService? privacyCenter = null) : IAdminUsersService
 {
     public async Task<IReadOnlyList<UserSummaryResponse>> ListAsync(CancellationToken cancellationToken)
     {
@@ -188,6 +189,12 @@ public sealed class AdminUsersService(
         if (id == currentUserId)
         {
             throw new AppProblemException("Ação inválida", "Você não pode excluir o próprio usuário.", StatusCodes.Status400BadRequest);
+        }
+
+        if (privacyCenter is not null)
+        {
+            await privacyCenter.DeleteAccountByAdminAsync(id, currentUserId, cancellationToken);
+            return;
         }
 
         var user = await userRepository.GetByIdAsync(id, cancellationToken)
