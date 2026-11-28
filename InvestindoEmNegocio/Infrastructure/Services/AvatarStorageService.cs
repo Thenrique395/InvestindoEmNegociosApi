@@ -45,8 +45,7 @@ public sealed class AvatarStorageService(IWebHostEnvironment env) : IAvatarStora
         var fileName = $"{userId:N}_{Guid.NewGuid():N}{ext}";
         var filePath = Path.Combine(uploadsPath, fileName);
 
-        await using var fileStream = File.Create(filePath);
-        await content.CopyToAsync(fileStream, cancellationToken);
+        await FileSignature.CopyCheckedAsync(content, contentType, filePath, cancellationToken);
 
         return $"{baseUrl}/uploads/avatars/{fileName}";
     }

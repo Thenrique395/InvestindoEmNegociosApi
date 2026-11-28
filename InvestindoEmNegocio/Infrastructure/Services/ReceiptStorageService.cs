@@ -38,8 +38,7 @@ public sealed class ReceiptStorageService(IWebHostEnvironment env) : IReceiptSto
         var fileName = $"{userId:N}_{Guid.NewGuid():N}{ext}";
         var filePath = Path.Combine(uploadsPath, fileName);
 
-        await using var fileStream = File.Create(filePath);
-        await content.CopyToAsync(fileStream, cancellationToken);
+        await FileSignature.CopyCheckedAsync(content, contentType, filePath, cancellationToken);
 
         return $"{baseUrl}/api/v1/receipts/{fileName}";
     }

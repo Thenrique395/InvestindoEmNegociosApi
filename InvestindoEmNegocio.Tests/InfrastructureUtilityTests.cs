@@ -93,7 +93,7 @@ public class InfrastructureUtilityTests
         };
 
         var sut = new AvatarStorageService(env);
-        await using var stream = new MemoryStream([1, 2, 3, 4]);
+        await using var stream = new MemoryStream([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13]);
 
         var url = await sut.SaveAsync(
             Guid.NewGuid(),
@@ -105,6 +105,31 @@ public class InfrastructureUtilityTests
 
         url.Should().StartWith("https://cdn.test/uploads/avatars/");
         Directory.Exists(System.IO.Path.Combine(dir.Path, "wwwroot", "uploads", "avatars")).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("image/png")]
+    [InlineData("image/jpeg")]
+    [InlineData("image/webp")]
+    public async Task AvatarStorageService_Should_Reject_Content_That_Is_Not_The_Declared_Image(string contentType)
+    {
+        // Executável com Content-Type de imagem: antes era gravado e servido como imagem.
+        using var dir = new TempDir();
+        var sut = new AvatarStorageService(new MockWebHostEnvironment { ContentRootPath = dir.Path, WebRootPath = string.Empty });
+        await using var stream = new MemoryStream("MZ\u0090\u0000 conteudo de executavel"u8.ToArray());
+
+        var act = () => sut.SaveAsync(Guid.NewGuid(), stream, "foto.png", contentType, "https://cdn.test", CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvestindoEmNegocio.Application.Exceptions.AppProblemException>().WithMessage("*não corresponde*");
+    }
+
+    [Fact]
+    public void FileSignature_Should_Recognize_Real_Headers()
+    {
+        InvestindoEmNegocio.Infrastructure.Services.FileSignature.Matches("application/pdf", "%PDF-1.7"u8).Should().BeTrue();
+        InvestindoEmNegocio.Infrastructure.Services.FileSignature.Matches("image/jpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }).Should().BeTrue();
+        InvestindoEmNegocio.Infrastructure.Services.FileSignature.Matches("image/webp", "RIFF\u0000\u0000\u0000\u0000WEBP"u8).Should().BeTrue();
+        InvestindoEmNegocio.Infrastructure.Services.FileSignature.Matches("application/pdf", "MZ\u0090\u0000"u8).Should().BeFalse();
     }
 
     [Fact]
@@ -143,7 +168,7 @@ public class InfrastructureUtilityTests
         };
 
         var sut = new ReceiptStorageService(env);
-        await using var stream = new MemoryStream([1, 2, 3, 4]);
+        await using var stream = new MemoryStream("%PDF-1.4 nota fiscal"u8.ToArray());
 
         var url = await sut.SaveAsync(
             Guid.NewGuid(),
