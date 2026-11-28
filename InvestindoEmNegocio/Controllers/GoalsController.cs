@@ -134,7 +134,7 @@ public class GoalsController(IGoalsService goalsService, IGoalProgressService go
             var goal = await action(userId, id, ct);
             if (goal is null) return NotFound();
             return Ok(goal);
-        }, "Transição de meta inválida");
+        }, "Transição de meta inválida", invalidOperationTitle: "Transição de meta não permitida");
     }
 
     [HttpDelete("{id:guid}")]

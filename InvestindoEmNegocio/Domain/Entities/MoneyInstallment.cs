@@ -80,6 +80,12 @@ public class MoneyInstallment : ISoftDeletable
     {
         if (DueDate.Year == today.Year && DueDate.Month == today.Month)
             throw new InvalidOperationException("Não é possível antecipar parcelas do mês atual.");
+        // Antecipar é trazer para antes: a data nova precisa ser anterior ao vencimento e não
+        // pode cair num mês que já passou (antes aceitava o ano 2000 e datas depois do vencimento).
+        if (dueDate >= DueDate)
+            throw new InvalidOperationException("A nova data precisa ser anterior ao vencimento atual.");
+        if (dueDate < new DateOnly(today.Year, today.Month, 1))
+            throw new InvalidOperationException("Não é possível antecipar para um mês que já passou.");
 
         if (OriginalDueDate is null)
             OriginalDueDate = DueDate;

@@ -107,4 +107,29 @@ public class BateriaRegressionTests
 
         new AccountRequestValidator().Validate(request).IsValid.Should().Be(valido);
     }
+
+    [Theory]
+    [InlineData(2000, 1, 1, "mês que já passou")]
+    [InlineData(2027, 6, 1, "anterior ao vencimento")]
+    public void Antecipacao_So_Traz_Para_Antes_E_Nao_Para_O_Passado(int ano, int mes, int dia, string motivo)
+    {
+        var hoje = new DateOnly(2026, 11, 28);
+        var parcela = new MoneyInstallment(Guid.NewGuid(), UserId, Guid.NewGuid(), 3, new DateOnly(2027, 2, 15), 100m);
+
+        var act = () => parcela.Anticipate(new DateOnly(ano, mes, dia), hoje);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage($"*{motivo}*");
+    }
+
+    [Fact]
+    public void Antecipacao_Para_Hoje_Continua_Valendo()
+    {
+        var hoje = new DateOnly(2026, 11, 28);
+        var parcela = new MoneyInstallment(Guid.NewGuid(), UserId, Guid.NewGuid(), 3, new DateOnly(2027, 2, 15), 100m);
+
+        parcela.Anticipate(hoje, hoje);
+
+        parcela.Status.Should().Be(InstallmentStatus.Anticipated);
+        parcela.DueDate.Should().Be(hoje);
+    }
 }
