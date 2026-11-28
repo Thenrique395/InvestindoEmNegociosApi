@@ -21,9 +21,11 @@ public class UserProfileConfiguration : IEntityTypeConfiguration<UserProfile>
             .IsRequired()
             .HasMaxLength(1)
             .HasDefaultValue("B");
+        // Guarda a lista de localizações preferidas separada por ";" (ex.: "en-US;pt-BR");
+        // com 10 caracteres, a 2ª localização já estourava a coluna e salvar dava 500.
         builder.Property(x => x.Language)
             .IsRequired(false)
-            .HasMaxLength(10);
+            .HasMaxLength(100);
         builder.Property(x => x.Currency)
             .IsRequired(false)
             .HasMaxLength(10);

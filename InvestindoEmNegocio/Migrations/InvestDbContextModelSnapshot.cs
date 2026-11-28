@@ -2299,8 +2299,8 @@ namespace InvestindoEmNegocio.Migrations
                         .HasDefaultValue("B");
 
                     b.Property<string>("Language")
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)");
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<int>("NotifyDaysBeforeDue")
                         .HasColumnType("integer");

@@ -17,7 +17,7 @@ public class UpsertUserProfileRequestValidator : AbstractValidator<UpsertUserPro
         RuleFor(x => x.State).MaximumLength(80).WithMessage("Estado deve ter no máximo 80 caracteres.");
         RuleFor(x => x.Country).MaximumLength(120).WithMessage("País deve ter no máximo 120 caracteres.");
         RuleFor(x => x.AvatarUrl).MaximumLength(400).WithMessage("Endereço do avatar deve ter no máximo 400 caracteres.");
-        RuleFor(x => x.Language).MaximumLength(10).WithMessage("Idioma inválido.");
+        RuleFor(x => x.Language).MaximumLength(100).WithMessage("Idioma inválido.");
 
         RuleFor(x => x.BirthDate)
             .Must(d => d is null || (d.Value.Date >= new DateTime(1900, 1, 1) && d.Value.Date <= DateTime.UtcNow.Date))

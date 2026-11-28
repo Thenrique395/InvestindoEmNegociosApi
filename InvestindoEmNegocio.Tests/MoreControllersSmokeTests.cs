@@ -173,6 +173,7 @@ public class MoreControllersSmokeTests
         var notificationQuery = new Mock<INotificationQueryService>();
         var notificationGeneration = new Mock<INotificationGenerationService>();
         var notificationCommand = new Mock<INotificationCommandService>();
+        notificationCommand.Setup(x => x.MarkAsReadAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
         notificationQuery.Setup(x => x.ListAsync(It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<NotificationDto>());
         notificationGeneration.Setup(x => x.GenerateAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(1);
         var notificationsController = new NotificationsController(notificationQuery.Object, notificationGeneration.Object, notificationCommand.Object);

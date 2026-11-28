@@ -33,8 +33,8 @@ public class NotificationsController(
     public async Task<IActionResult> MarkRead(Guid id, CancellationToken cancellationToken = default)
     {
         var userId = GetUserId();
-        await notificationCommandService.MarkAsReadAsync(userId, id, cancellationToken);
-        return NoContent();
+        // De outro usuário ou inexistente: 404 (antes respondia 204 sem ter feito nada).
+        return await notificationCommandService.MarkAsReadAsync(userId, id, cancellationToken) ? NoContent() : NotFound();
     }
 
 }

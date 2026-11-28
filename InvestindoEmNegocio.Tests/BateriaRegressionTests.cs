@@ -156,4 +156,24 @@ public class BateriaRegressionTests
         validator.Validate(new RegisterUserRequest(new string('x', 201), "a@b.com", "Senha@123", "52998224725")).IsValid.Should().BeFalse();
         validator.Validate(new RegisterUserRequest("Nome", new string('a', 195) + "@b.com", "Senha@123", "52998224725")).IsValid.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("123", false)]
+    [InlineData("Atual@123", false)]
+    [InlineData("Nova@1234", true)]
+    public void Troca_De_Senha_Exige_O_Mesmo_Minimo_Do_Cadastro(string nova, bool valido)
+    {
+        new ChangePasswordRequestValidator().Validate(new ChangePasswordRequest("Atual@123", nova)).IsValid.Should().Be(valido);
+    }
+
+    [Theory]
+    [InlineData("BRL", new[] { "pt-BR" }, true)]
+    [InlineData("USD", new[] { "en-US", "pt-BR" }, true)]
+    [InlineData("ABC", new[] { "pt-BR" }, false)]
+    [InlineData("BRL", new[] { "xx" }, false)]
+    [InlineData("BRL", new[] { "pt-BR", "en-US", "es-ES", "fr-FR", "de-DE", "it-IT" }, false)]
+    public void Preferencias_So_Aceitam_Moedas_E_Localizacoes_Validas(string moeda, string[] locales, bool valido)
+    {
+        new UpdatePreferencesRequestValidator().Validate(new UpdatePreferencesRequest(moeda, locales.ToList(), null)).IsValid.Should().Be(valido);
+    }
 }
