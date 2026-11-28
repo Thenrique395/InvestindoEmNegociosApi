@@ -5,7 +5,7 @@ namespace InvestindoEmNegocio.Application.Interfaces;
 public interface IAdminUsersService
 {
     Task<IReadOnlyList<UserSummaryResponse>> ListAsync(CancellationToken cancellationToken);
-    Task<UserSummaryResponse> UpdateRoleAsync(Guid id, string role, CancellationToken cancellationToken);
+    Task<UserSummaryResponse> UpdateRoleAsync(Guid id, string role, Guid currentUserId, CancellationToken cancellationToken);
     Task<UserSummaryResponse> UpdateStatusAsync(Guid id, bool isActive, Guid currentUserId, CancellationToken cancellationToken);
     Task<IReadOnlyList<UserFeatureAccessResponse>> ListFeaturesAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<UserFeatureAccessResponse>> SetFeatureOverrideAsync(

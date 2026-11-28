@@ -26,11 +26,18 @@ public sealed class AdminUsersService(
             .ToList();
     }
 
-    public async Task<UserSummaryResponse> UpdateRoleAsync(Guid id, string role, CancellationToken cancellationToken)
+    public async Task<UserSummaryResponse> UpdateRoleAsync(Guid id, string role, Guid currentUserId, CancellationToken cancellationToken)
     {
         if (!Enum.TryParse<UserRole>(role, true, out var parsedRole))
         {
             throw new AppProblemException("Função inválida", "A função informada não é válida.", StatusCodes.Status400BadRequest);
+        }
+
+        // Como o status e a exclusão: o admin não tira o próprio acesso pelo painel. Só um admin
+        // troca papéis, então isto também impede rebaixar o último admin e travar o sistema.
+        if (id == currentUserId && parsedRole != UserRole.Admin)
+        {
+            throw new AppProblemException("Ação inválida", "Você não pode remover o próprio acesso de administrador.", StatusCodes.Status400BadRequest);
         }
 
         var user = await userRepository.GetByIdAsync(id, cancellationToken)

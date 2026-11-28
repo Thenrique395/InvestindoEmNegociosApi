@@ -364,7 +364,7 @@ public class MoreControllersSmokeTests
     {
         var adminUsers = new Mock<IAdminUsersService>();
         adminUsers.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<UserSummaryResponse>());
-        adminUsers.Setup(x => x.UpdateRoleAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(default(UserSummaryResponse)!);
+        adminUsers.Setup(x => x.UpdateRoleAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(default(UserSummaryResponse)!);
         adminUsers.Setup(x => x.UpdateStatusAsync(It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(default(UserSummaryResponse)!);
         var adminUsersController = new AdminUsersController(adminUsers.Object);
         SetAuth(adminUsersController);

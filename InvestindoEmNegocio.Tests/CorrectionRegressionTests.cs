@@ -225,7 +225,7 @@ public class CorrectionRegressionTests
         await app.StartAsync();
         using var client = app.GetTestClient(); client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
         (await client.GetAsync("/test/revocation-probe")).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        if (downgrade) await new AdminUsersService(new UserRepository(db), Mock.Of<IUserSubscriptionRepository>(), Mock.Of<IUserFeatureOverrideRepository>(), Mock.Of<IUserSessionService>(), Mock.Of<IAuditService>()).UpdateRoleAsync(user.Id, "Basic", default);
+        if (downgrade) await new AdminUsersService(new UserRepository(db), Mock.Of<IUserSubscriptionRepository>(), Mock.Of<IUserFeatureOverrideRepository>(), Mock.Of<IUserSessionService>(), Mock.Of<IAuditService>()).UpdateRoleAsync(user.Id, "Basic", Guid.NewGuid(), default);
         else await new UserPrivacyCenterService(new UserRepository(db), new RefreshTokenRepository(db), Mock.Of<IAuditService>(), db, Mock.Of<IUserFileCleanupService>()).RevokeOwnSessionsAsync(user.Id);
         (await client.GetAsync("/test/revocation-probe")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }

@@ -17,7 +17,7 @@ public class AdminUsersServiceTests
     {
         var sut = new AdminUsersService(Mock.Of<IUserRepository>(), Mock.Of<IUserSubscriptionRepository>(), Mock.Of<IUserFeatureOverrideRepository>(), Mock.Of<IUserSessionService>(), Mock.Of<IAuditService>());
 
-        Func<Task> act = async () => await sut.UpdateRoleAsync(Guid.NewGuid(), "invalid", CancellationToken.None);
+        Func<Task> act = async () => await sut.UpdateRoleAsync(Guid.NewGuid(), "invalid", Guid.NewGuid(), CancellationToken.None);
 
         var exception = await act.Should().ThrowAsync<AppProblemException>();
         exception.Which.StatusCode.Should().Be(400);
@@ -103,7 +103,7 @@ public class AdminUsersServiceTests
             .ReturnsAsync((User?)null);
         var sut = new AdminUsersService(repository.Object, Mock.Of<IUserSubscriptionRepository>(), Mock.Of<IUserFeatureOverrideRepository>(), Mock.Of<IUserSessionService>(), Mock.Of<IAuditService>());
 
-        Func<Task> act = async () => await sut.UpdateRoleAsync(Guid.NewGuid(), "Admin", CancellationToken.None);
+        Func<Task> act = async () => await sut.UpdateRoleAsync(Guid.NewGuid(), "Admin", Guid.NewGuid(), CancellationToken.None);
 
         var exception = await act.Should().ThrowAsync<AppProblemException>();
         exception.Which.StatusCode.Should().Be(404);
@@ -162,7 +162,7 @@ public class AdminUsersServiceTests
         repository.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new DbUpdateException("db error"));
         var sut = new AdminUsersService(repository.Object, Mock.Of<IUserSubscriptionRepository>(), Mock.Of<IUserFeatureOverrideRepository>(), Mock.Of<IUserSessionService>(), Mock.Of<IAuditService>());
 
-        Func<Task> act = async () => await sut.UpdateRoleAsync(user.Id, "Admin", CancellationToken.None);
+        Func<Task> act = async () => await sut.UpdateRoleAsync(user.Id, "Admin", Guid.NewGuid(), CancellationToken.None);
 
         var exception = await act.Should().ThrowAsync<AppProblemException>();
         exception.Which.StatusCode.Should().Be(409);
@@ -291,5 +291,19 @@ public class AdminUsersServiceTests
             "test-agent",
             It.Is<string>(m => m.Contains("investments.access")),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateRoleAsync_Should_Not_Let_Admin_Remove_Own_Admin_Role()
+    {
+        // O admin se rebaixou pelo painel, perdeu a sessão e, sendo o único, travaria a administração.
+        var users = new Mock<IUserRepository>(MockBehavior.Strict);
+        var sut = new AdminUsersService(users.Object, Mock.Of<IUserSubscriptionRepository>(), Mock.Of<IUserFeatureOverrideRepository>(),
+            Mock.Of<IUserSessionService>(), Mock.Of<IAuditService>());
+        var adminId = Guid.NewGuid();
+
+        var act = () => sut.UpdateRoleAsync(adminId, "Basic", adminId, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvestindoEmNegocio.Application.Exceptions.AppProblemException>().WithMessage("*próprio acesso*");
     }
 }

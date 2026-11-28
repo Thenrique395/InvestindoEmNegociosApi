@@ -22,7 +22,7 @@ public class AdminUsersController(IAdminUsersService adminUsersService) : Authen
     [HttpPut("{id:guid}/role")]
     public async Task<IActionResult> UpdateRole(Guid id, [FromBody] UpdateUserRoleRequest request, CancellationToken cancellationToken)
     {
-        var response = await adminUsersService.UpdateRoleAsync(id, request.Role, cancellationToken);
+        var response = await adminUsersService.UpdateRoleAsync(id, request.Role, GetUserId(), cancellationToken);
         return Ok(response);
     }
 
