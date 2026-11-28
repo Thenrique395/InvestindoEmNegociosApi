@@ -62,6 +62,19 @@ public class BateriaRegressionTests
     }
 
     [Fact]
+    public async Task Categoria_Desativada_E_Recusada_Em_Lancamento_Novo()
+    {
+        var desativada = new Category(UserId, "Pets", MoneyType.Expense);
+        desativada.Deactivate();
+        var (sut, plans) = Sut(doUsuario: desativada);
+
+        var act = () => sut.CreateAsync(UserId, Despesa(Guid.NewGuid()));
+
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*desativada*");
+        plans.Verify(x => x.AddAsync(It.IsAny<MoneyPlan>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Categoria_Do_Sistema_Do_Mesmo_Tipo_E_Aceita()
     {
         var (sut, plans) = Sut(padrao: new Category(null, "Alimentação", MoneyType.Expense));

@@ -111,7 +111,9 @@ public class PlansService(
 
         var plan = await planRepository.GetByIdAsync(id, userId, cancellationToken);
         if (plan is null) return null;
-        await EnsureCategoryAsync(request.CategoryId, userId, request.Type, cancellationToken);
+        // Manter a categoria que o lançamento já tinha vale mesmo se ela foi desativada depois.
+        await EnsureCategoryAsync(request.CategoryId, userId, request.Type, cancellationToken,
+            exigirAtiva: request.CategoryId != plan.CategoryId);
 
         /*
          * Editar a recorrência inteira PRESERVA o que já foi pago.
@@ -241,7 +243,7 @@ public class PlansService(
     /// A categoria tem que existir e ser do usuário ou do sistema. Sem isto, um id inexistente
     /// estourava a chave estrangeira (500) e o id de categoria de OUTRO usuário era aceito.
     /// </summary>
-    private async Task EnsureCategoryAsync(Guid? categoryId, Guid userId, MoneyType type, CancellationToken cancellationToken)
+    private async Task EnsureCategoryAsync(Guid? categoryId, Guid userId, MoneyType type, CancellationToken cancellationToken, bool exigirAtiva = true)
     {
         if (!categoryId.HasValue) return;
 
@@ -249,6 +251,8 @@ public class PlansService(
             ?? await categoryRepository.GetDefaultByIdAsync(categoryId.Value, cancellationToken);
         if (categoria is null)
             throw new ArgumentException("Categoria não encontrada.");
+        if (exigirAtiva && !categoria.IsActive)
+            throw new ArgumentException("Categoria desativada; reative-a ou escolha outra.");
         if (categoria.AppliesTo.HasValue && categoria.AppliesTo.Value != type)
             throw new ArgumentException(type == MoneyType.Expense
                 ? "Essa categoria é de receita; escolha uma categoria de despesa."
