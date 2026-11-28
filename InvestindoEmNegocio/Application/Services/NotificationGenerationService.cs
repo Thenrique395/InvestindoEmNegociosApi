@@ -32,6 +32,12 @@ public sealed class NotificationGenerationService(
         if (profile is null)
             return 0;
 
+        // As preferências do usuário passam a ser respeitadas: antes só o "no app" era lido, e
+        // desmarcar "vencimento próximo"/"em atraso" ou pedir 7 dias de antecedência não mudava nada.
+        var notifyUpcoming = profile.NotifyUpcomingEnabled;
+        var notifyOverdue = profile.NotifyOverdueEnabled;
+        var userDaysBeforeDue = profile.NotifyDaysBeforeDue;
+
         if (!profile.NotifyInAppEnabled)
             return 0;
 
@@ -49,9 +55,9 @@ public sealed class NotificationGenerationService(
             var plans = await planRepository.ListByUserAsync(userId, null, cancellationToken);
             var planLookup = plans.Where(p => planIds.Contains(p.Id)).ToDictionary(p => p.Id);
 
-            if (settings.IncomeUpcomingEnabled && settings.IncomeDaysBefore > 0)
+            if (notifyUpcoming && settings.IncomeUpcomingEnabled && settings.IncomeDaysBefore > 0)
             {
-                var upcomingLimit = today.AddDays(settings.IncomeDaysBefore);
+                var upcomingLimit = today.AddDays(Math.Max(settings.IncomeDaysBefore, userDaysBeforeDue));
                 foreach (var installment in open.Where(i => i.DueDate >= today && i.DueDate <= upcomingLimit))
                 {
                     if (!planLookup.TryGetValue(installment.PlanId, out var plan))
@@ -66,9 +72,10 @@ public sealed class NotificationGenerationService(
                 }
             }
 
-            if (settings.ExpenseUpcomingEnabled && settings.ExpenseDaysBefore > 0)
+            // A antecedência é a que o usuário escolheu; a do admin é o mínimo do sistema.
+            if (notifyUpcoming && settings.ExpenseUpcomingEnabled && settings.ExpenseDaysBefore > 0)
             {
-                var upcomingLimit = today.AddDays(settings.ExpenseDaysBefore);
+                var upcomingLimit = today.AddDays(Math.Max(settings.ExpenseDaysBefore, userDaysBeforeDue));
                 foreach (var installment in open.Where(i => i.DueDate >= today && i.DueDate <= upcomingLimit))
                 {
                     if (!planLookup.TryGetValue(installment.PlanId, out var plan))
@@ -83,7 +90,7 @@ public sealed class NotificationGenerationService(
                 }
             }
 
-            if (settings.ExpenseOverdueEnabled)
+            if (notifyOverdue && settings.ExpenseOverdueEnabled)
             {
                 foreach (var installment in open.Where(i => i.DueDate < today))
                 {

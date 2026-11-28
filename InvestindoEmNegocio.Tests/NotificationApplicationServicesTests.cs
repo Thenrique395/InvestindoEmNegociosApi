@@ -146,6 +146,52 @@ public class NotificationApplicationServicesTests
         notificationRepository.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    private async Task<int> GerarDespesaQueVenceEm(int dias, Action<UserProfile> preferencias)
+    {
+        var userId = Guid.NewGuid();
+        var spaceId = Guid.NewGuid();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var perfil = new UserProfile(userId);
+        preferencias(perfil);
+        var profileRepository = new Mock<IUserProfileRepository>();
+        profileRepository.Setup(x => x.GetByUserIdAsync(userId, It.IsAny<CancellationToken>())).ReturnsAsync(perfil);
+        var settingsRepository = new Mock<INotificationSettingsRepository>();
+        settingsRepository.Setup(x => x.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new NotificationSettings(
+            incomeUpcomingEnabled: false, incomeDaysBefore: 0, expenseUpcomingEnabled: true, expenseDaysBefore: 2,
+            expenseOverdueEnabled: false, cardCloseSoonEnabled: false, cardCloseDaysBefore: 0, cardCloseDayEnabled: false,
+            monthCloseEnabled: false, monthSummaryEnabled: false, goalBelowExpectedEnabled: false, goalCompletedEnabled: false,
+            goalInactivityEnabled: false, goalInactivityDays: 0));
+        var plan = new MoneyPlan(userId, spaceId, MoneyType.Expense, "Aluguel", 900m, ScheduleType.OneTime, today, null, 1);
+        var installmentRepository = new Mock<IMoneyInstallmentRepository>();
+        installmentRepository.Setup(x => x.ListByUserAsync(userId, null, null, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new MoneyInstallment(plan.Id, userId, spaceId, 1, today.AddDays(dias), 900m)]);
+        var planRepository = new Mock<IMoneyPlanRepository>();
+        planRepository.Setup(x => x.ListByUserAsync(userId, null, It.IsAny<CancellationToken>())).ReturnsAsync([plan]);
+        var notificationRepository = new Mock<IUserNotificationRepository>();
+        notificationRepository.Setup(x => x.ExistsAsync(userId, It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        return await BuildGenerationSut(notificationRepository: notificationRepository, installmentRepository: installmentRepository,
+            planRepository: planRepository, profileRepository: profileRepository, settingsRepository: settingsRepository)
+            .GenerateAsync(userId, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_Should_Respect_User_Turning_Off_Upcoming_Alerts()
+    {
+        // Antes só o "no app" era lido: desmarcar "vencimento próximo" não mudava nada.
+        var gerados = await GerarDespesaQueVenceEm(1, p => p.SetNotificationPreferences(false, true, false, true, 3));
+
+        gerados.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_Should_Use_The_Users_Days_Before_Due()
+    {
+        // Admin avisa com 2 dias; o usuário pediu 7. A despesa vence em 5 dias e precisa avisar.
+        var gerados = await GerarDespesaQueVenceEm(5, p => p.SetNotificationPreferences(true, true, false, true, 7));
+
+        gerados.Should().Be(1);
+    }
+
     [Fact]
     public async Task GenerateAsync_Should_Not_Create_Duplicate_Notification_When_Reference_Exists()
     {
