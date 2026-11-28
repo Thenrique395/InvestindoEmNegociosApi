@@ -132,4 +132,28 @@ public class BateriaRegressionTests
         parcela.Status.Should().Be(InstallmentStatus.Anticipated);
         parcela.DueDate.Should().Be(hoje);
     }
+
+    private static UpsertUserProfileRequest Perfil(string city = "Recife", DateTime? nascimento = null, string nome = "Bateria") =>
+        new(nome, "(81) 99999-0000", nascimento ?? new DateTime(1990, 5, 20), "", city, "PE", "Brasil", "Balanceado", "pt-BR", 1, "B");
+
+    [Fact]
+    public void Perfil_Respeita_Os_Limites_Das_Colunas_E_A_Data_De_Nascimento()
+    {
+        var validator = new UpsertUserProfileRequestValidator();
+
+        validator.Validate(Perfil()).IsValid.Should().BeTrue();
+        validator.Validate(Perfil(city: new string('x', 5000))).IsValid.Should().BeFalse("a coluna tem 120 caracteres; antes dava 500");
+        validator.Validate(Perfil(nascimento: DateTime.UtcNow.AddYears(1))).IsValid.Should().BeFalse();
+        validator.Validate(Perfil(nascimento: new DateTime(1800, 1, 1))).IsValid.Should().BeFalse();
+        validator.Validate(Perfil(nome: new string('x', 201))).IsValid.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Cadastro_Limita_Nome_E_Email_Ao_Tamanho_Da_Coluna()
+    {
+        var validator = new RegisterUserRequestValidator();
+
+        validator.Validate(new RegisterUserRequest(new string('x', 201), "a@b.com", "Senha@123", "52998224725")).IsValid.Should().BeFalse();
+        validator.Validate(new RegisterUserRequest("Nome", new string('a', 195) + "@b.com", "Senha@123", "52998224725")).IsValid.Should().BeFalse();
+    }
 }
