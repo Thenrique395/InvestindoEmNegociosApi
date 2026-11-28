@@ -114,10 +114,20 @@ internal static class InvoiceParseCommon
         return items.Take(120).ToList();
     }
 
+    // Linhas de cabeçalho/resumo também têm data e valor ("vencimento 10/11 ... Total a pagar
+    // R$ 189,80") e viravam compra falsa na importação.
+    private static readonly string[] SummaryKeywords =
+    [
+        "total a pagar", "total da fatura", "valor total", "pagamento minimo", "pagamento mínimo",
+        "vencimento", "fechamento", "limite disponivel", "limite disponível", "limite total",
+        "saldo anterior"
+    ];
+
     private static void AddItem(List<InvoiceItemDto> items, HashSet<string> dedup, string date, string descriptionRaw, string amountRaw)
     {
         var description = SanitizeDescription(descriptionRaw);
         if (description.Length < 3) return;
+        if (SummaryKeywords.Any(k => description.Contains(k, StringComparison.OrdinalIgnoreCase))) return;
         var amount = $"R$ {amountRaw}";
         var key = $"{date}|{description}|{amount}";
         if (!dedup.Add(key)) return;

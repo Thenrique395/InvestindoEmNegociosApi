@@ -67,6 +67,17 @@ public class InvoiceParserFactoryTests
     }
 
     [Fact]
+    public void Linhas_De_Resumo_Nao_Viram_Compra()
+    {
+        // Texto como sai do PDF: o cabeçalho tem data e valor e era lido como uma compra de 189,80.
+        var raw = "FATURA BRADESCO\nvencimento 10/11 fechamento 02/11/2026 Total a pagar R$ 189,80\nPagamento minimo R$ 30,00\n03/11 PADARIA PAO 39,90\n04/11 POSTO SHELL 149,90";
+
+        var response = Parse(raw);
+
+        response.Items.Select(i => i.Description).Should().BeEquivalentTo(["PADARIA PAO", "POSTO SHELL"], DumpItems(response.Items));
+    }
+
+    [Fact]
     public void Data_Antes_Do_Rotulo_Continua_Sendo_Lida()
     {
         var response = Parse("FATURA BANCO X\n02/03/2026 fechamento\nvencimento 10/03/2026\nTotal a pagar R$ 10,00");
